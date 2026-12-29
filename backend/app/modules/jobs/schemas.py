@@ -1,0 +1,37 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+TaskType = Literal["digit", "ocr", "plate"]
+Status = Literal["pending", "processing", "done", "failed", "cancelled"]
+LOW_CONFIDENCE = 0.6
+
+
+class JobCreate(BaseModel):
+    file_id: int = Field(ge=1, le=2_147_483_647)
+    type: TaskType
+
+
+class ResultOut(BaseModel):
+    id: int
+    page: int
+    content: str
+    bbox: list | None
+    confidence: float | None
+    low_confidence: bool
+    model_version_id: int | None
+    corrected_content: str | None  # bản sửa mới nhất, content giữ nguyên của model
+
+
+class JobOut(BaseModel):
+    id: int
+    file_id: int
+    type: TaskType
+    status: Status
+    error_code: str | None
+    error_message: str | None
+    note: str | None
+    created_at: datetime
+    updated_at: datetime
+    results: list[ResultOut]

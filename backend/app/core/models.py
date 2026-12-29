@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import (BigInteger, CheckConstraint, DateTime, ForeignKey, Index,
+from sqlalchemy import (JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Index,
                         String, Text, func, text)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -54,6 +54,7 @@ class Job(Base):
     type: Mapped[str] = mapped_column(String(20))
     status: Mapped[str] = mapped_column(String(20), server_default="pending")
     error_code: Mapped[str | None] = mapped_column(String(50))
+    attempt: Mapped[int] = mapped_column(server_default="1")  # tăng mỗi lần chạy lại
     created_at: Mapped[datetime] = created_at_column()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -64,7 +65,8 @@ class ModelVersion(Base):
     __tablename__ = "model_versions"
     __table_args__ = (
         # Mỗi tác vụ chỉ có một model đang dùng
-        Index("uq_model_versions_active", "task", unique=True, postgresql_where=text("active")),
+        Index("uq_model_versions_active", "task", unique=True,
+              postgresql_where=text("active"), sqlite_where=text("active")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -82,7 +84,35 @@ class Result(Base):
     job_id: Mapped[int] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"), index=True)
     page: Mapped[int] = mapped_column(server_default="1")
     content: Mapped[str] = mapped_column(Text)
-    bbox: Mapped[list | None] = mapped_column(JSONB)
+    bbox: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     confidence: Mapped[float | None]
     model_version_id: Mapped[int | None] = mapped_column(ForeignKey("model_versions.id"))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class Session(Base):
+    """Phiên đăng nhập. Chỉ lưu mã băm của refresh token."""
+
+    __tablename__ = "sessions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    user_agent: Mapped[str] = mapped_column(String(255), server_default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = created_at_column()
+
+
+class Correction(Base):
+    __tablename__ = "corrections"
+    __table_args__ = (
+        CheckConstraint(
+            "review_status IN ('pending', 'approved', 'rejected')", name="ck_corrections_status"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    result_id: Mapped[int] = mapped_column(ForeignKey("results.id", ondelete="CASCADE"), index=True)
+    content: Mapped[str] = mapped_column(Text)
+    review_status: Mapped[str] = mapped_column(String(20), server_default="pending")
     created_at: Mapped[datetime] = created_at_column()
