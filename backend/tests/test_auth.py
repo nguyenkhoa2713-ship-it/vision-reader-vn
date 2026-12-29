@@ -72,7 +72,6 @@ def test_ip_limit_across_emails(auth_client):
 
 def test_get_owned(auth_client):
     with auth_client.make_session() as db:
-        File.__table__.create(db.get_bind())
         owner, other = User(email="o@x.com", password_hash="x"), User(email="k@x.com", password_hash="x")
         db.add_all([owner, other])
         db.commit()

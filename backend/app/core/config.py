@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = Field(min_length=32)  # bắt buộc, không đặt mặc định
     token_minutes: int = 60
+    upload_dir: str = "uploads"
+    max_upload_mb: int = 10
+    max_pdf_pages: int = 20
+    max_image_pixels: int = 50_000_000
 
 
 settings = Settings()

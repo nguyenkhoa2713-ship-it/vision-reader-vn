@@ -29,3 +29,25 @@ API cần đăng nhập dùng `Depends(get_current_user)`, API admin dùng `Depe
 
 Cấp quyền admin:
 `docker compose exec db psql -U app -d app -c "UPDATE users SET role='admin' WHERE email='ban@example.com'"`
+
+## Tải file
+
+| API | Việc làm |
+| --- | --- |
+| `POST /files` | Gửi `multipart/form-data`, trường `file`. Trả về `id`, `original_name`, `type`, `size`, `created_at` |
+| `GET /files/{id}/content` | Tải lại file gốc. Chỉ chủ file xem được, người khác nhận 404 |
+
+Cả hai cần đăng nhập. Thử ở http://localhost:8000/docs, bấm **Authorize** trước.
+
+| Mã lỗi | HTTP | Khi nào |
+| --- | --- | --- |
+| `UNSUPPORTED_TYPE` | 415 | Không phải JPG, PNG, PDF (xét nội dung, không xét đuôi) |
+| `FILE_TOO_LARGE`, `HTTP_413` | 413 | Quá 10 MB |
+| `TOO_MANY_PAGES` | 400 | PDF quá 20 trang |
+| `IMAGE_TOO_LARGE` | 400 | Ảnh quá 50 triệu điểm ảnh |
+| `PDF_ENCRYPTED` | 400 | PDF có mật khẩu hoặc bị mã hóa |
+| `CORRUPT_FILE`, `EMPTY_FILE` | 400 | File hỏng hoặc rỗng |
+
+File nằm trong thư mục `uploads/` với tên ngẫu nhiên, bảng `files` lưu đường dẫn.
+Đổi giới hạn bằng biến `MAX_UPLOAD_MB`, `MAX_PDF_PAGES` (khai trong `environment` của `docker-compose.yml`).
+Khi chuyển sang thư mục code mới, nhớ chép `uploads/` theo, vì database vẫn giữ bản ghi cũ.

@@ -13,3 +13,6 @@ fakeredis==2.42.1
 pwdlib[argon2]==0.4.2
 pydantic[email]==2.14.4
 PyJWT==2.15.1
+python-multipart==0.0.37
+pypdf==7.4.2
+pillow==13.0.0

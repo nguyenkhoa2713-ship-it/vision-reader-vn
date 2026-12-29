@@ -16,6 +16,7 @@ MESSAGES = {
     403: "Bạn không có quyền",
     404: "Không tìm thấy",
     405: "Phương thức không được hỗ trợ",
+    413: "Dữ liệu gửi lên quá lớn",
     422: "Dữ liệu không hợp lệ",
     429: "Bạn thử quá nhiều lần, vui lòng đợi vài phút",
     500: "Lỗi hệ thống",

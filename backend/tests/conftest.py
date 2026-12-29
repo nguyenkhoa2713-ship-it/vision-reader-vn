@@ -10,7 +10,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.core.db import get_db
-from app.core.models import User
+from app.core.models import File, User
 from app.core.redis import get_redis
 from app.main import app
 
@@ -20,6 +20,7 @@ def auth_client():
     """Dùng SQLite và Redis giả, không đụng vào dữ liệu thật."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     User.__table__.create(engine)
+    File.__table__.create(engine)
     make_session = sessionmaker(engine, expire_on_commit=False)
     redis = fakeredis.FakeRedis(decode_responses=True)
 
