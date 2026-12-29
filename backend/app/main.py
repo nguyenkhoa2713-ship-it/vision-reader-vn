@@ -1,0 +1,32 @@
+import logging
+
+from fastapi import FastAPI, Request
+from sqlalchemy import text
+
+from app.core.db import engine
+from app.core.errors import error_response, register_error_handling
+from app.core.redis import redis_client
+from app.modules.admin.router import router as admin_router
+from app.modules.auth.router import router as auth_router
+from app.modules.jobs.router import router as jobs_router
+from app.modules.ocr.router import router as ocr_router
+from app.modules.plate.router import router as plate_router
+
+logger = logging.getLogger("app")
+app = FastAPI(title="Nền tảng đọc hiểu hình ảnh tiếng Việt")
+register_error_handling(app)
+
+for router in (auth_router, jobs_router, ocr_router, plate_router, admin_router):
+    app.include_router(router)
+
+
+@app.get("/health")
+def health(request: Request):
+    try:
+        with engine.connect() as conn:
+            conn.execute(text("SELECT 1"))
+        redis_client.ping()
+    except Exception:
+        logger.exception("health check failed, request_id=%s", request.state.request_id)
+        return error_response(request, 503, "SERVICE_UNAVAILABLE")
+    return {"status": "ok"}

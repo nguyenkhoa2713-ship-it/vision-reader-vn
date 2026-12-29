@@ -1,0 +1,14 @@
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://app:app@localhost:5432/app"
+    redis_url: str = "redis://localhost:6379/0"
+    jwt_secret: str = Field(min_length=32)  # bắt buộc, không đặt mặc định
+    token_minutes: int = 60
+
+
+settings = Settings()
