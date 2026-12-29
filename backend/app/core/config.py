@@ -9,10 +9,16 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret: str = Field(min_length=32)  # bắt buộc, không đặt mặc định
     token_minutes: int = 60
+    session_days: int = 7  # thời hạn refresh token
+    # các địa chỉ web được phép gọi API, cách nhau bằng dấu phẩy
+    allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     upload_dir: str = "uploads"
     max_upload_mb: int = 10
     max_pdf_pages: int = 20
     max_image_pixels: int = 50_000_000
+    model_mode: str = "real"  # "fake" để trả kết quả giả
+    model_dir: str = "models"
+    ocr_lang: str = "vie+eng"
 
 
 settings = Settings()

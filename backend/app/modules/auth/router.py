@@ -1,18 +1,23 @@
 import time
+import uuid
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from redis import Redis
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import AppError
+from app.core.models import Session as LoginSession
 from app.core.models import User
 from app.core.redis import get_redis
 from app.modules.auth.deps import get_current_user, get_token
-from app.modules.auth.security import DUMMY_HASH, create_token, hasher
+from app.modules.auth.security import (DUMMY_HASH, create_token, hash_refresh, hasher,
+                                       new_refresh_token)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -31,6 +36,10 @@ class PasswordChange(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class RefreshIn(BaseModel):
+    refresh_token: str = Field(min_length=1, max_length=200)
+
+
 class UserOut(BaseModel):
     id: int
     email: str
@@ -39,6 +48,7 @@ class UserOut(BaseModel):
 
 class TokenOut(BaseModel):
     access_token: str
+    refresh_token: str
     token_type: str = "bearer"
 
 
@@ -62,8 +72,11 @@ def register(data: Credentials, db: Session = Depends(get_db)):
 
 
 @router.post("/login", response_model=TokenOut)
-def login(data: Credentials, request: Request, db: Session = Depends(get_db), redis: Redis = Depends(get_redis)):
+def login(data: Credentials, request: Request,
+          db: Session = Depends(get_db), redis: Redis = Depends(get_redis)):
     email = data.email.lower()
+    # Đếm theo email + IP: người lạ nhập sai không khóa được chủ tài khoản.
+    # Không tự đọc X-Forwarded-For vì client giả được; sau proxy thì xem README.
     ip = request.client.host if request.client else "unknown"
     ip_key, key = f"login_ip:{ip}", f"login_fail:{email}:{ip}"
     check_attempts(redis, ip_key, MAX_IP_ATTEMPTS)
@@ -76,7 +89,52 @@ def login(data: Credentials, request: Request, db: Session = Depends(get_db), re
     redis.decr(ip_key)  # lần đúng không tính vào giới hạn của IP
     if user.status != "active":
         raise AppError(403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa")
-    return TokenOut(access_token=create_token(user.id, user.password_hash))
+    now = datetime.now(timezone.utc)
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id, LoginSession.expires_at < now))
+    refresh_token = new_refresh_token()
+    session = LoginSession(
+        id=uuid.uuid4().hex,
+        user_id=user.id,
+        token_hash=hash_refresh(refresh_token),
+        user_agent=request.headers.get("user-agent", "")[:255],
+        expires_at=now + timedelta(days=settings.session_days),
+    )
+    db.add(session)
+    db.commit()
+    return TokenOut(
+        access_token=create_token(user.id, user.password_hash, session.id),
+        refresh_token=refresh_token,
+    )
+
+
+@router.post("/refresh", response_model=TokenOut)
+def refresh(data: RefreshIn, db: Session = Depends(get_db)):
+    """Đổi refresh token lấy cặp token mới. Token cũ chỉ dùng được một lần."""
+    invalid = AppError(401, "INVALID_REFRESH_TOKEN", "Phiên đã hết hạn, vui lòng đăng nhập lại")
+    old_hash = hash_refresh(data.refresh_token)
+    session = db.scalar(select(LoginSession).where(
+        LoginSession.token_hash == old_hash,
+        LoginSession.expires_at > datetime.now(timezone.utc),
+    ))
+    if session is None:
+        raise invalid
+    user = db.get(User, session.user_id)
+    if user.status != "active":
+        raise AppError(403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa")
+    refresh_token = new_refresh_token()
+    changed = db.execute(
+        update(LoginSession)
+        .where(LoginSession.id == session.id, LoginSession.token_hash == old_hash)
+        .values(token_hash=hash_refresh(refresh_token))
+        .execution_options(synchronize_session=False)
+    )
+    if changed.rowcount != 1:  # hai yêu cầu cùng dùng một token
+        raise invalid
+    db.commit()
+    return TokenOut(
+        access_token=create_token(user.id, user.password_hash, session.id),
+        refresh_token=refresh_token,
+    )
 
 
 @router.get("/me", response_model=UserOut)
@@ -96,13 +154,17 @@ def change_password(
     if not hasher.verify(data.old_password, user.password_hash):
         raise AppError(400, "WRONG_PASSWORD", "Mật khẩu cũ không đúng")
     user.password_hash = hasher.hash(data.new_password)
+    db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))  # đăng xuất mọi nơi
     db.commit()
     redis.delete(key)
     return Response(status_code=204)
 
 
 @router.post("/logout", status_code=204, dependencies=[Depends(get_current_user)])
-def logout(token: dict = Depends(get_token), redis: Redis = Depends(get_redis)):
+def logout(token: dict = Depends(get_token), redis: Redis = Depends(get_redis),
+           db: Session = Depends(get_db)):
     ttl = max(int(token["exp"] - time.time()), 1)
     redis.set(f"logout:{token['jti']}", 1, ex=ttl)
+    db.execute(delete(LoginSession).where(LoginSession.id == token.get("sid")))
+    db.commit()
     return Response(status_code=204)

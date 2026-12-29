@@ -1,5 +1,6 @@
 """Mọi lỗi trả về cùng một dạng: code, message, request_id."""
 import logging
+import time
 import uuid
 
 from fastapi import FastAPI, Request
@@ -43,8 +44,19 @@ def register_error_handling(app: FastAPI) -> None:
     @app.middleware("http")
     async def add_request_id(request: Request, call_next):
         request.state.request_id = uuid.uuid4().hex
-        response = await call_next(request)
+        start = time.perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            # xử lý tại đây để phản hồi 500 vẫn đi qua CORS
+            logger.exception("request_id=%s", request.state.request_id)
+            response = error_response(request, 500, "INTERNAL_ERROR")
         response.headers["X-Request-ID"] = request.state.request_id
+        # không ghi query string, header hay nội dung để tránh lộ dữ liệu người dùng
+        logger.info(
+            "%s %s -> %s %.0fms request_id=%s", request.method, request.url.path,
+            response.status_code, (time.perf_counter() - start) * 1000, request.state.request_id,
+        )
         return response
 
     @app.exception_handler(HTTPException)
@@ -66,8 +78,3 @@ def register_error_handling(app: FastAPI) -> None:
     async def service_down(request: Request, exc: Exception):
         logger.error("request_id=%s", request.state.request_id, exc_info=exc)
         return error_response(request, 503, "SERVICE_UNAVAILABLE")
-
-    @app.exception_handler(Exception)
-    async def unknown_error(request: Request, exc: Exception):
-        logger.error("request_id=%s", getattr(request.state, "request_id", ""), exc_info=exc)
-        return error_response(request, 500, "INTERNAL_ERROR")

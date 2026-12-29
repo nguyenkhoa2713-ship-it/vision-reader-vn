@@ -30,6 +30,9 @@ API cần đăng nhập dùng `Depends(get_current_user)`, API admin dùng `Depe
 Cấp quyền admin:
 `docker compose exec db psql -U app -d app -c "UPDATE users SET role='admin' WHERE email='ban@example.com'"`
 
+Đăng nhập sai 5 lần thì cặp email + IP đó bị chặn 5 phút; một IP sai 20 lần (nhiều email) cũng bị chặn. Nếu chạy sau reverse proxy, thêm
+`--forwarded-allow-ips=<IP của proxy>` vào lệnh uvicorn, nếu không mọi người dùng chung một IP.
+
 ## Tải file
 
 | API | Việc làm |
@@ -51,3 +54,41 @@ Cả hai cần đăng nhập. Thử ở http://localhost:8000/docs, bấm **Auth
 File nằm trong thư mục `uploads/` với tên ngẫu nhiên, bảng `files` lưu đường dẫn.
 Đổi giới hạn bằng biến `MAX_UPLOAD_MB`, `MAX_PDF_PAGES` (khai trong `environment` của `docker-compose.yml`).
 Khi chuyển sang thư mục code mới, nhớ chép `uploads/` theo, vì database vẫn giữ bản ghi cũ.
+
+## Công việc và lịch sử
+
+| API | Việc làm |
+| --- | --- |
+| `POST /jobs` `{file_id, type: digit\|ocr\|plate}` | Tạo việc. Gửi trùng khi đang chạy thì trả lại việc cũ (200) |
+| `GET /jobs/{id}` | Xem trạng thái và kết quả. Giao diện gọi lại mỗi 1–2 giây đến khi `done`, `failed`, `cancelled` |
+| `POST /jobs/{id}/cancel`, `/retry` | Hủy, chạy lại |
+| `GET /results?type=&status=&q=&date_from=&date_to=&page=&page_size=` | Lịch sử của mình |
+| `DELETE /results/{id}` | `id` là mã công việc. Xóa cả file nếu không còn việc nào dùng |
+| `POST /ocr/digit` | Đoán chữ số, khách dùng được |
+
+## Model
+
+- Ghép giao diện bằng kết quả giả: `MODEL_MODE=fake docker compose up --build`
+- Chữ in: Tesseract `vie+eng`, cài sẵn trong Docker.
+- Chữ số: cần train một lần: `docker compose run --rm worker python -m scripts.train_digit`
+- Biển số: bản cơ sở OpenCV + Tesseract, chỉ tốt với ảnh gần, rõ, thẳng. `confidence` là điểm đọc chữ của Tesseract,
+  không phải xác suất đúng biển; `null` nghĩa là không chấm được. `bbox` `[x, y, rộng, cao]` tính theo ảnh gốc đã xoay theo EXIF.
+
+## Bổ sung ở bước 9
+
+**Trước khi chạy:** tạo file `.env` cạnh `docker-compose.yml` có dòng `JWT_SECRET=...` (ít nhất 32 ký tự).
+Tạo chuỗi ngẫu nhiên: `python -c "import secrets; print(secrets.token_urlsafe(48))"`
+
+- CORS: khai địa chỉ giao diện web trong `ALLOWED_ORIGINS`.
+- Log: mỗi yêu cầu một dòng (phương thức, đường dẫn, mã, thời gian, `request_id`). Xem bằng `docker compose logs -f api`.
+- Refresh token: `login` trả thêm `refresh_token` (hạn 7 ngày). Khi nhận 401, gọi `POST /auth/refresh` rồi thử lại.
+  Mỗi token chỉ dùng một lần, giao diện phải lưu token mới và không gọi refresh song song.
+- Sửa kết quả: `POST /results/{id}/corrections` `{content}`, `id` là `results[].id` của công việc.
+- Xuất văn bản: `GET /jobs/{id}/export?format=txt|docx`. Giao diện gọi bằng `fetch` kèm token rồi tải blob.
+
+Test trên PostgreSQL (database test bị **xóa sạch** mỗi lần chạy):
+
+    docker compose exec db createdb -U app app_test
+    docker compose run --rm -e TEST_DATABASE_URL=postgresql+psycopg://app:app@db:5432/app_test api pytest
+
+CI nằm ở `.github/workflows/test.yml` tại **gốc repo** (ngoài `backend/`), chạy các lệnh trong `backend/`.

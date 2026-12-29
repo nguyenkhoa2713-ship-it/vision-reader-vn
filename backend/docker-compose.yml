@@ -3,7 +3,9 @@ x-app: &app
   environment:
     DATABASE_URL: postgresql+psycopg://app:app@db:5432/app
     REDIS_URL: redis://redis:6379/0
+    MODEL_MODE: ${MODEL_MODE:-real}
     JWT_SECRET: ${JWT_SECRET:?Hay dat JWT_SECRET trong file .env}
+    ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
   volumes:
     - .:/code
   depends_on:
