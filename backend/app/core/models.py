@@ -122,3 +122,27 @@ class Correction(Base):
     reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()
+
+
+class ParkingSession(Base):
+    __tablename__ = "parking_sessions"
+    __table_args__ = (
+        # Mỗi biển chỉ có một lượt đang gửi
+        Index("uq_parking_open", "plate", unique=True,
+              postgresql_where=text("time_out IS NULL"), sqlite_where=text("time_out IS NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    plate: Mapped[str] = mapped_column(String(20))
+    time_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # trống: thiếu lượt vào
+    time_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fee: Mapped[int | None]
+
+
+class ParkingConfig(Base):
+    __tablename__ = "parking_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    free_minutes: Mapped[int]
+    block_minutes: Mapped[int]
+    price_per_block: Mapped[int]

@@ -91,4 +91,7 @@ def test_every_route_is_known():
         "/files/video", "/admin/users", "/admin/users/{user_id}", "/admin/corrections",
         "/admin/corrections/{correction_id}/file", "/admin/corrections/{correction_id}/review",
         "/admin/stats", "/admin/errors",
+        # bãi xe, kiểm tra quyền ở tests/test_parking.py
+        "/parking/entry", "/parking/exit", "/parking/sessions", "/parking/sessions/{session_id}",
+        "/parking/config",
     }
