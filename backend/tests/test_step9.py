@@ -6,6 +6,8 @@ from docx import Document
 
 from app.core.config import settings
 from app.core.models import User
+from app.core.redis import get_redis
+from app.main import app
 from app.modules.jobs import service, tasks
 from tests.conftest import POSTGRES_URL
 from tests.helpers import sign_in, upload_image
@@ -41,10 +43,32 @@ def done_job(client, queue, headers):
     return client.get(f"/jobs/{job_id}", headers=headers).json()
 
 
+def end_grace():
+    redis = app.dependency_overrides[get_redis]()
+    for key in redis.keys("refresh_grace:*"):
+        redis.delete(key)
+
+
 def test_refresh_token_is_used_once(auth_client):
     first = login(auth_client)
     second = refresh(auth_client, first["refresh_token"]).json()
     assert auth_client.get("/auth/me", headers=bearer(second)).status_code == 200
+    end_grace()
+    assert refresh(auth_client, first["refresh_token"]).status_code == 401
+
+
+def test_old_refresh_token_works_during_grace(auth_client):
+    first = login(auth_client)
+    refresh(auth_client, first["refresh_token"])  # trình duyệt không kịp lưu token mới
+    again = refresh(auth_client, first["refresh_token"])
+    assert again.status_code == 200
+    assert refresh(auth_client, again.json()["refresh_token"]).status_code == 200
+
+
+def test_logout_ends_grace(auth_client):
+    first = login(auth_client)
+    second = refresh(auth_client, first["refresh_token"]).json()
+    auth_client.post("/auth/logout", headers=bearer(second))
     assert refresh(auth_client, first["refresh_token"]).status_code == 401
 
 

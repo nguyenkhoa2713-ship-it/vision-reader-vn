@@ -24,6 +24,9 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 MAX_FAILS = 5  # cho mỗi cặp email + IP
 MAX_IP_ATTEMPTS = 20  # cho mỗi IP, chống dò nhiều email
 LOCK_SECONDS = 300
+# Trình duyệt có thể tải lại trang trước khi kịp lưu refresh token mới, nên token vừa
+# đổi còn dùng được thêm vài giây. Đổi lại, token bị lộ cũng dùng lại được trong lúc đó.
+REFRESH_GRACE_SECONDS = 10
 
 
 class Credentials(BaseModel):
@@ -108,14 +111,16 @@ def login(data: Credentials, request: Request,
 
 
 @router.post("/refresh", response_model=TokenOut)
-def refresh(data: RefreshIn, db: Session = Depends(get_db)):
-    """Đổi refresh token lấy cặp token mới. Token cũ chỉ dùng được một lần."""
+def refresh(data: RefreshIn, db: Session = Depends(get_db), redis: Redis = Depends(get_redis)):
+    """Đổi refresh token lấy cặp token mới. Token cũ hết hiệu lực sau REFRESH_GRACE_SECONDS."""
     invalid = AppError(401, "INVALID_REFRESH_TOKEN", "Phiên đã hết hạn, vui lòng đăng nhập lại")
     old_hash = hash_refresh(data.refresh_token)
-    session = db.scalar(select(LoginSession).where(
-        LoginSession.token_hash == old_hash,
-        LoginSession.expires_at > datetime.now(timezone.utc),
-    ))
+    alive = LoginSession.expires_at > datetime.now(timezone.utc)
+    grace_key = f"refresh_grace:{old_hash}"
+    session = db.scalar(select(LoginSession).where(LoginSession.token_hash == old_hash, alive))
+    rotated_before = session is None
+    if rotated_before and (session_id := redis.get(grace_key)):
+        session = db.scalar(select(LoginSession).where(LoginSession.id == session_id, alive))
     if session is None:
         raise invalid
     user = db.get(User, session.user_id)
@@ -124,12 +129,14 @@ def refresh(data: RefreshIn, db: Session = Depends(get_db)):
     refresh_token = new_refresh_token()
     changed = db.execute(
         update(LoginSession)
-        .where(LoginSession.id == session.id, LoginSession.token_hash == old_hash)
+        .where(LoginSession.id == session.id, LoginSession.token_hash == session.token_hash)
         .values(token_hash=hash_refresh(refresh_token))
         .execution_options(synchronize_session=False)
     )
     if changed.rowcount != 1:  # hai yêu cầu cùng dùng một token
         raise invalid
+    if not rotated_before:  # không gia hạn khi dùng lại, để token cũ chắc chắn hết hạn
+        redis.set(grace_key, session.id, ex=REFRESH_GRACE_SECONDS)
     db.commit()
     return TokenOut(
         access_token=create_token(user.id, user.password_hash, session.id),
