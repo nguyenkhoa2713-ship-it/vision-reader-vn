@@ -6,3 +6,4 @@ uploads/
 
 models/*.joblib
 backend/cat_dong/
+cat_dong/
