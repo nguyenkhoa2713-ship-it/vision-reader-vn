@@ -94,3 +94,46 @@ models/     mã train và đánh giá
 notebooks/  phân tích dữ liệu
 docs/       use case, thiết kế CSDL
 ```
+
+## 7. Phần tích hợp thêm
+
+- Giữ lại mã nguồn, model ONNX, migration, test, CI và giao diện gốc.
+- Bổ sung API nhận dạng/kiểm tra biển số nhanh.
+- Bổ sung trích xuất trường dữ liệu offline cho hóa đơn, phiếu thu, đăng ký xe và CCCD.
+- Bổ sung lưu JSON có cấu trúc và hỗ trợ xuất TXT/DOCX/CSV/XLSX/PDF.
+- Bổ sung dashboard bãi xe và trang web Biển số, Trích xuất, Bãi xe, Quản trị.
+- Giữ PDF kiểm tra ban đầu cùng kế hoạch phát triển trong `docs/`.
+
+### Chạy nhanh
+
+### Backend
+
+```bash
+cd backend
+cp .env.example .env
+# Điền JWT_SECRET tối thiểu 32 ký tự vào backend/.env
+docker compose up --build
+```
+
+API: http://localhost:8000/docs
+
+### Web
+
+```bash
+cd web
+cp .env.example .env
+npm ci
+npm run dev
+```
+
+Mặc định web gọi `http://localhost:8000`. Nếu khác, chỉnh `VITE_API_URL` trong `web/.env`.
+
+### Tài liệu
+
+- `docs/merged-development-plan.md`: đối chiếu nội dung đã tích hợp và phần còn là kế hoạch.
+- `docs/api-guide.md`: các API mới.
+- `docs/architecture.md`: kiến trúc.
+- `docs/deployment.md`: hướng dẫn chạy.
+- `docs/training-guide.md`: quy trình huấn luyện/đánh giá mô hình định hướng.
+
+**Lưu ý:** Các module nhận dạng thật vẫn cần tải mô hình và môi trường tương ứng. Trích xuất giấy tờ dùng regex trên kết quả OCR nên cần người dùng đối chiếu; không xem là xác minh pháp lý.

@@ -113,6 +113,23 @@ small, .history { font-variant-numeric:tabular-nums; }
 @media (prefers-reduced-motion:reduce) { .skeleton { animation:none; } }
 .history:empty { display:none; }
 .page a { color:var(--blue); }
+
+
+/* Man hinh mo rong: plate, extract, parking va admin */
+header { gap:.65rem; }
+header nav { flex-wrap:wrap; }
+header nav a { padding:0 .5rem; font-size:.92rem; }
+.metric-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(9rem,1fr)); gap:.75rem; }
+.metric-grid > div { display:grid; gap:.25rem; padding:1rem; border:1px solid var(--line); border-radius:10px; background:var(--surface); }
+.metric-grid strong { font-size:1.4rem; }
+.field-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(14rem,1fr)); gap:.75rem; }
+.plate-result { display:flex; flex-wrap:wrap; align-items:center; gap:.75rem; padding:.75rem 0; border-top:1px solid var(--line); }
+.plate-result strong { font-size:1.25rem; letter-spacing:.05em; }
+.plate-result span { color:var(--muted); }
+.crop { display:block; max-width:240px; max-height:120px; object-fit:contain; background:white; border:1px solid var(--line); border-radius:6px; }
+.json-result { max-width:100%; overflow:auto; padding:1rem; border-radius:8px; background:#101828; color:#e6edf3; font-size:.85rem; }
+.success { color:#067647; }
+@media(max-width:760px) { header { align-items:flex-start; } header nav { order:3; width:100%; } header span { display:none; } }
 .drawpad { display:grid; justify-items:start; gap:.25rem; }
 .drawpad canvas { width:min(100%, 280px); height:auto; aspect-ratio:1; background:#fff; border:2px solid var(--field);
   border-radius:8px; cursor:crosshair; touch-action:none; }

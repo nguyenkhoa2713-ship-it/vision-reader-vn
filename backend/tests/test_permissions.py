@@ -93,5 +93,7 @@ def test_every_route_is_known():
         "/admin/stats", "/admin/errors",
         # bãi xe, kiểm tra quyền ở tests/test_parking.py
         "/parking/entry", "/parking/exit", "/parking/sessions", "/parking/sessions/{session_id}",
-        "/parking/config",
+        "/parking/config", "/parking/dashboard",
+        # kiểm tra quyền ở tests/test_merged_features.py
+        "/plate/validate", "/plate/recognize", "/ocr/extract",
     }

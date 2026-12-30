@@ -39,3 +39,20 @@ def test_digit_model_reads_a_drawing(monkeypatch):
     drawing[30:170, 92:108] = 0  # số 1
     name, probabilities = digit.predict(Image.fromarray(drawing))
     assert name == "digit_cnn_v2.onnx" and max(range(10), key=probabilities.__getitem__) == 1
+
+
+def test_digit_job_splits_a_photo_into_digits(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from PIL import Image
+
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "model_dir", str(Path(__file__).parent.parent / "models"))
+    paper = np.full((600, 900), 220, np.uint8)
+    paper = (paper * np.linspace(0.6, 1, 900)).astype(np.uint8)  # bóng đổ
+    for x in (200, 450, 700):
+        paper[200:400, x:x + 22] = 30  # ba số 1
+    Image.fromarray(paper).save(tmp_path / "giay.png")
+    _, results = digit.run(tmp_path / "giay.png")
+    assert [r.content for r in results] == ["111"]

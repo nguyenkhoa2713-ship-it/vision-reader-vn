@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { download, request } from "./api.ts";
+import { Batch, MAX_FILES } from "./Batch.tsx";
 import { DrawPad } from "./DrawPad.tsx";
 
 type Result = { id: number; page: number; content: string; corrected_content: string | null;
@@ -16,6 +17,9 @@ const running = (job: Job) => job.status === "pending" || job.status === "proces
 export function Workspace({ initial, source }: { initial?: Job; source?: Blob }) {
   const [type, setType] = useState("ocr");
   const [file, setFile] = useState<Blob | null>(source ?? null);
+  const [many, setMany] = useState<File[]>([]); // chọn từ 2 tệp trở lên
+  const [batch, setBatch] = useState<{ id: number; type: string; files: File[] }>();
+  const [batchBusy, setBatchBusy] = useState(false);
   const [preview, setPreview] = useState("");
   const [size, setSize] = useState<[number, number]>();
   const [job, setJob] = useState<Job | null>(initial ?? null);
@@ -23,7 +27,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
   const [error, setError] = useState("");
   const [draw, setDraw] = useState(true); // chữ số: vẽ tay hay tải ảnh
   const drawing = !initial && type === "digit" && draw;
-  const locked = busy || (job !== null && running(job));
+  const locked = busy || batchBusy || (job !== null && running(job));
   const fail = (e: Error) => setError(e.message);
 
   useEffect(() => {
@@ -67,6 +71,11 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (many.length) {
+      setError("");
+      setBatch({ id: Date.now(), type, files: many });
+      return;
+    }
     if (!file) return;
     act(async () => {
       setJob(null);
@@ -89,7 +98,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
           {Object.entries(TYPES).filter(([value]) => value !== "ocr_en").map(([value, label]) => (
             <label key={value} className="choice">
               <input type="radio" name="type" checked={type === value || (value === "ocr" && isOcr(type))}
-                onChange={() => { setType(value); setFile(null); setJob(null); }} />
+                onChange={() => { setType(value); setFile(null); setMany([]); setBatch(undefined); setJob(null); }} />
               {label}
             </label>
           ))}
@@ -97,7 +106,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
         {isOcr(type) && (
           <label>
             Ngôn ngữ
-            <select value={type} disabled={locked} onChange={(e) => { setType(e.target.value); setJob(null); }}>
+            <select value={type} disabled={locked} onChange={(e) => { setType(e.target.value); setBatch(undefined); setJob(null); }}>
               <option value="ocr">Tiếng Việt</option>
               <option value="ocr_en">Tiếng Anh, không dấu</option>
             </select>
@@ -109,7 +118,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
             {[true, false].map((value) => (
               <label key={String(value)} className="choice">
                 <input type="radio" name="input" checked={draw === value}
-                  onChange={() => { setDraw(value); setFile(null); setJob(null); setError(""); }} />
+                  onChange={() => { setDraw(value); setFile(null); setMany([]); setBatch(undefined); setJob(null); setError(""); }} />
                 {value ? "Vẽ tay" : "Tải ảnh"}
               </label>
             ))}
@@ -119,16 +128,28 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
           <DrawPad disabled={locked} onChange={(next) => { setFile(next); setJob(null); setError(""); }} />
         ) : (
           <label>
-            {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
-            <input key={isOcr(type) ? "ocr" : type} type="file" required disabled={locked}
+            {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"} (tối đa {MAX_FILES} tệp)
+            <input key={isOcr(type) ? "ocr" : type} type="file" required multiple disabled={locked}
               accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
-              onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
+              onChange={(e) => {
+                const files = Array.from(e.target.files ?? []);
+                const tooMany = files.length > MAX_FILES;
+                setFile(files.length === 1 ? files[0] : null);
+                setMany(files.length > 1 && !tooMany ? files : []);
+                setError(tooMany ? `Chỉ chọn tối đa ${MAX_FILES} tệp mỗi lần.` : "");
+                setBatch(undefined);
+                setJob(null);
+              }} />
           </label>
         )}
-        <button disabled={locked || !file}>{busy && !job ? "Đang tải lên…" : "Nhận dạng"}</button>
+        <button disabled={locked || (!file && !many.length)}>
+          {busy && !job ? "Đang tải lên…" : many.length ? `Nhận dạng ${many.length} tệp` : "Nhận dạng"}
+        </button>
       </form>}
 
       {error && <p className="error" role="alert">{error}</p>}
+
+      {batch && <Batch key={batch.id} type={batch.type} files={batch.files} onBusy={setBatchBusy} />}
 
       {preview && !drawing && (
         <div className={job && running(job) ? "preview scanning" : "preview"}>
@@ -202,14 +223,14 @@ function Results({ job }: { job: Job }) {
       ))}
       <div className="actions">
         <button onClick={save} disabled={busy || !changed.length || changed.some((r) => !text[r.id])}>Lưu bản sửa</button>
-        {isText(job.type) && ["txt", "docx"].map((format) => (
+        {["txt", "docx", "csv", "xlsx", "pdf"].map((format) => (
           <button key={format} className="link" disabled={busy || changed.length > 0}
             onClick={() => run(() => download(`/jobs/${job.id}/export?format=${format}`, `ket-qua-${job.id}.${format}`))}>
             Tải {format.toUpperCase()}
           </button>
         ))}
       </div>
-      {isText(job.type) && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
+      {changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
       <p role="status">{message}</p>
     </>
   );

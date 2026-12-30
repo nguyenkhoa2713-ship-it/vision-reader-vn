@@ -132,21 +132,42 @@ def retry_job(job_id: int = JobId, user: User = Depends(get_current_user), db: S
 
 
 @router.get("/{job_id}/export")
-def export_job(format: Literal["txt", "docx"] = "txt", job_id: int = JobId,
+def export_job(format: Literal["txt", "docx", "csv", "xlsx", "pdf"] = "txt", job_id: int = JobId,
                user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     from app.modules.jobs import export
 
     job = own_job(db, job_id, user)
-    if job.type not in ("ocr", "ocr_en", "hand") or job.status != "done":
-        raise AppError(409, "CANNOT_EXPORT", "Chỉ xuất được kết quả trích xuất văn bản đã xong")
+    if job.status != "done":
+        raise AppError(409, "CANNOT_EXPORT", "Chỉ xuất được công việc đã hoàn tất")
     corrected = latest_corrections(db, job.id)
-    rows = db.scalars(select(Result).where(Result.job_id == job.id).order_by(Result.page, Result.id))
-    pages = [corrected.get(r.id, r.content) for r in rows]
-    if format == "docx":
-        body = export.to_docx(pages)
-        media = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    else:
-        body, media = export.to_txt(pages), "text/plain; charset=utf-8"
+    result_rows = db.scalars(select(Result).where(Result.job_id == job.id).order_by(Result.page, Result.id)).all()
+    if not result_rows:
+        raise AppError(409, "NO_RESULTS", "Công việc chưa có kết quả để xuất")
+    review_by_result = dict(db.execute(
+        select(Correction.result_id, Correction.review_status)
+        .where(Correction.result_id.in_([row.id for row in result_rows]))
+        .order_by(Correction.id)
+    ).all())
+    pages = [corrected.get(row.id, row.content) for row in result_rows]
+    rows = [{
+        "page": row.page, "result_id": row.id, "content": row.content,
+        "corrected_content": corrected.get(row.id), "confidence": row.confidence,
+        "bbox": row.bbox, "time_seconds": row.time_seconds,
+        "review_status": review_by_result.get(row.id, ""),
+    } for row in result_rows]
+    try:
+        if format == "docx":
+            body, media = export.to_docx(pages), "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        elif format == "csv":
+            body, media = export.to_csv(rows), "text/csv; charset=utf-8"
+        elif format == "xlsx":
+            body, media = export.to_xlsx(rows, job.id), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        elif format == "pdf":
+            body, media = export.to_pdf(rows, job.id), "application/pdf"
+        else:
+            body, media = export.to_txt(pages), "text/plain; charset=utf-8"
+    except RuntimeError as exc:
+        raise AppError(503, "EXPORT_DEPENDENCY_MISSING", str(exc))
     return Response(body, media_type=media, headers={
         "Content-Disposition": f'attachment; filename="ket-qua-{job.id}.{format}"',
         "Cache-Control": "private, no-store",

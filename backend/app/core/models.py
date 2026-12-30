@@ -88,6 +88,7 @@ class Result(Base):
     confidence: Mapped[float | None]
     model_version_id: Mapped[int | None] = mapped_column(ForeignKey("model_versions.id"))
     time_seconds: Mapped[float | None]  # chỉ có với video
+    structured_json: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     created_at: Mapped[datetime] = created_at_column()
 
 

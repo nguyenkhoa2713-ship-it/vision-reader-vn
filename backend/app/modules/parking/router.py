@@ -188,6 +188,31 @@ def delete_unmatched(session_id: int = Path(ge=1, le=2_147_483_647), db: Session
     return Response(status_code=204)
 
 
+@router.get("/dashboard")
+def dashboard(db: Session = Depends(get_db)):
+    """Tong quan bãi xe tu cac luot da ghi nhan; khong uoc tinh suc chua neu chua cau hinh."""
+    now = datetime.now(timezone.utc)
+    # "hôm nay" tính theo giờ Việt Nam (UTC+7), đổi về UTC để so với dữ liệu đã lưu
+    local = now.astimezone(timezone(timedelta(hours=7)))
+    day_start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+    open_count = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_out.is_(None))) or 0
+    unmatched_count = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_in.is_(None))) or 0
+    entries_today = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_in >= day_start)) or 0
+    exits_today = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_out >= day_start)) or 0
+    revenue_today = db.scalar(select(func.coalesce(func.sum(ParkingSession.fee), 0)).where(
+        ParkingSession.time_out >= day_start, ParkingSession.time_in.is_not(None))) or 0
+    return {
+        "open_count": open_count,
+        "unmatched_count": unmatched_count,
+        "entries_today": entries_today,
+        "exits_today": exits_today,
+        "revenue_today": int(revenue_today),
+        "capacity": None,
+        "available_spaces": None,
+        "capacity_note": "Chưa cấu hình sức chứa bãi xe",
+    }
+
+
 @router.get("/config", response_model=Config)
 def get_config(db: Session = Depends(get_db)):
     return config_of(db)

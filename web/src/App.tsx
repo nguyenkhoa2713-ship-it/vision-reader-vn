@@ -3,6 +3,12 @@ import { logout, restore, SESSION_KEY, type User } from "./api.ts";
 import { AuthScreen } from "./AuthScreen.tsx";
 import { History } from "./History.tsx";
 import { Workspace } from "./Workspace.tsx";
+import { PlateQuick } from "./PlateQuick.tsx";
+import { Extract } from "./Extract.tsx";
+import { Parking } from "./Parking.tsx";
+import { Admin } from "./Admin.tsx";
+
+const knownViews = ["#nhan-dang", "#bien-so", "#trich-xuat", "#lich-su", "#bai-xe", "#quan-tri"];
 
 export function App() {
   const [user, setUser] = useState<User | null>();
@@ -22,7 +28,6 @@ export function App() {
 
   useEffect(() => {
     load();
-    // đăng xuất ở tab khác thì tab này cũng thoát
     const sync = (e: StorageEvent) => {
       if (e.key === SESSION_KEY && !e.newValue) setUser(null);
     };
@@ -38,22 +43,32 @@ export function App() {
   if (error) return <main className="center"><p role="alert">{error}</p><button onClick={load}>Thử lại</button></main>;
   if (user === undefined) return <main className="center">Đang tải…</main>;
   if (!user) return <AuthScreen onDone={setUser} />;
+  const activeView = knownViews.includes(view) ? view : "#nhan-dang";
 
   return (
     <>
       <header>
         <strong>Vision Reader</strong>
         <nav>
-          <a href="#" aria-current={view !== "#lich-su" ? "page" : undefined}>Nhận dạng</a>
-          <a href="#lich-su" aria-current={view === "#lich-su" ? "page" : undefined}>Lịch sử</a>
+          <a href="#nhan-dang" aria-current={activeView === "#nhan-dang" ? "page" : undefined}>Nhận dạng</a>
+          <a href="#bien-so" aria-current={activeView === "#bien-so" ? "page" : undefined}>Biển số</a>
+          <a href="#trich-xuat" aria-current={activeView === "#trich-xuat" ? "page" : undefined}>Trích xuất</a>
+          <a href="#lich-su" aria-current={activeView === "#lich-su" ? "page" : undefined}>Lịch sử</a>
+          {user.role === "admin" && <>
+            <a href="#bai-xe" aria-current={activeView === "#bai-xe" ? "page" : undefined}>Bãi xe</a>
+            <a href="#quan-tri" aria-current={activeView === "#quan-tri" ? "page" : undefined}>Quản trị</a>
+          </>}
         </nav>
         <span>{user.email}</span>
-        <button className="link" onClick={() => logout().catch(() => {}).finally(() => setUser(null))}>
-          Đăng xuất
-        </button>
+        <button className="link" onClick={() => logout().catch(() => {}).finally(() => setUser(null))}>Đăng xuất</button>
       </header>
       <main className="page">
-        {view === "#lich-su" ? <History /> : <Workspace />}
+        {activeView === "#lich-su" ? <History />
+          : activeView === "#bien-so" ? <PlateQuick />
+          : activeView === "#trich-xuat" ? <Extract />
+          : activeView === "#bai-xe" && user.role === "admin" ? <Parking />
+          : activeView === "#quan-tri" && user.role === "admin" ? <Admin />
+          : <Workspace />}
       </main>
     </>
   );

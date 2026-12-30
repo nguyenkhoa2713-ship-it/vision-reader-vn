@@ -71,6 +71,8 @@ Khi chuyển sang thư mục code mới, nhớ chép `uploads/` theo, vì databa
 - Ghép giao diện bằng kết quả giả: `MODEL_MODE=fake docker compose up --build`
 - Chữ in: Tesseract `vie+eng`, cài sẵn trong Docker.
 - Chữ số: CNN có sẵn ở `models/digit_cnn_v2.onnx` (test MNIST 99,51%), không cần train. Độ tin cậy dưới 0.9 thì cảnh báo.
+  Ảnh chụp giấy: job `digit` tách từng số, mỗi dòng là một kết quả. Viết các số cách nhau, không chạm nhau.
+- Web cho chọn tối đa 30 tệp một lần, xử lý lần lượt.
 - Biển số: YOLOv9 tìm biển, PaddleOCR đọc chữ (đúng 24/30 biển sưu tầm). Lần chạy đầu cần mạng để tải model.
   Đọc sai định dạng thì `confidence` là `null`, bãi xe yêu cầu sửa tay. `confidence` là điểm đọc chữ,
   không phải xác suất đúng biển. `bbox` `[x, y, rộng, cao]` tính theo ảnh gốc đã xoay theo EXIF.
@@ -120,3 +122,13 @@ Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có th�
 Nếu đã sửa kết quả thì dùng bản sửa. Độ tin cậy dưới 0.6 mà chưa sửa thì trả `LOW_CONFIDENCE`.
 
 Giá mặc định (10 phút miễn phí, 5.000đ mỗi 4 giờ) chỉ là số ví dụ.
+
+## Chức năng tích hợp bổ sung
+
+- `POST /plate/validate`: kiểm tra/chuẩn hóa chuỗi biển số Việt Nam.
+- `POST /plate/recognize`: nhận ảnh JPG/PNG, trả biển số + bbox + confidence; cần đăng nhập và model YOLO/RapidOCR.
+- `POST /ocr/extract`: nhận `{job_id, doc_type}` với `doc_type` là `invoice`, `receipt`, `vehicle_registration`, `cccd`; chỉ chạy trên job OCR đã hoàn tất và lưu kết quả vào `results.structured_json`.
+- `GET /jobs/{id}/export?format=txt|docx|csv|xlsx|pdf`: xuất mọi job đã hoàn tất.
+- `GET /parking/dashboard`: thống kê lượt xe và doanh thu ngày (admin).
+
+Migration `0007` bổ sung `results.structured_json`. Dockerfile cài font DejaVu để xuất PDF tiếng Việt.
