@@ -14,7 +14,7 @@ from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import File, User
 from app.modules.auth.deps import get_current_user
-from app.modules.files.validation import inspect_file
+from app.modules.files.validation import MP4, FileKind, inspect_file, inspect_video
 
 router = APIRouter(prefix="/files", tags=["files"])
 
@@ -46,15 +46,27 @@ def upload_file(
         raise AppError(413, "FILE_TOO_LARGE", f"File tối đa {settings.max_upload_mb} MB")
     if not data:
         raise AppError(400, "EMPTY_FILE", "File rỗng")
-    kind = inspect_file(data)
+    return save(db, user, file.filename, data, inspect_file(data))
 
+
+@router.post("/video", response_model=FileOut, status_code=201)
+def upload_video(file: UploadFile, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    max_bytes = settings.max_video_mb * 1024 * 1024
+    data = file.file.read(max_bytes + 1)
+    if len(data) > max_bytes:
+        raise AppError(413, "FILE_TOO_LARGE", f"Video tối đa {settings.max_video_mb} MB")
+    inspect_video(data)
+    return save(db, user, file.filename, data, MP4)
+
+
+def save(db: Session, user: User, filename: str | None, data: bytes, kind: FileKind) -> File:
     folder = Path(settings.upload_dir)
     folder.mkdir(parents=True, exist_ok=True)
     stored_name = f"{uuid.uuid4().hex}.{kind.extension}"
     record = File(
         user_id=user.id,
         path=stored_name,  # tương đối so với UPLOAD_DIR
-        original_name=clean_name(file.filename),
+        original_name=clean_name(filename),
         type=kind.mime,
         size=len(data),
     )
@@ -79,9 +91,13 @@ def file_content(
     not_found = AppError(404, "FILE_NOT_FOUND", "Không tìm thấy file")
     if record is None:
         raise not_found
+    return send_file(record)
+
+
+def send_file(record: File) -> FileResponse:
     path = Path(settings.upload_dir) / record.path
     if not path.is_file():
-        raise not_found
+        raise AppError(404, "FILE_NOT_FOUND", "Không tìm thấy file")
     return FileResponse(
         path,
         media_type=record.type,

@@ -24,4 +24,4 @@ def run(task: str, path: Path) -> tuple[str, list[Detection]]:
         from app.modules.ocr import engine
         return engine.run(path)
     from app.modules.plate import engine
-    return engine.run(path)
+    return engine.run_video(path) if path.suffix == ".mp4" else engine.run(path)

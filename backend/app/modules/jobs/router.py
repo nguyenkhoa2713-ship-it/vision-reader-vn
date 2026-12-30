@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import Job, Result, User
+from app.core.models import Correction, Job, Result, User
 from app.modules.auth.deps import get_current_user
 from app.modules.jobs import service
 from app.modules.jobs.corrections import latest_corrections
@@ -26,6 +26,9 @@ def job_out(db: Session, job: Job) -> JobOut:
     rows = db.scalars(select(Result).where(Result.job_id == job.id).order_by(Result.page, Result.id)).all()
     note = None
     corrected = latest_corrections(db, job.id)
+    reviews = dict(db.execute(
+        select(Correction.result_id, Correction.review_status)
+        .where(Correction.result_id.in_([r.id for r in rows])).order_by(Correction.id)).all())
     if job.status == "done" and not rows:
         note = "Không tìm thấy biển số trong ảnh" if job.type == "plate" else "Không tìm thấy chữ trong file"
     return JobOut(
@@ -37,7 +40,8 @@ def job_out(db: Session, job: Job) -> JobOut:
             ResultOut(
                 id=r.id, page=r.page, content=r.content, bbox=r.bbox, confidence=r.confidence,
                 low_confidence=r.confidence is not None and r.confidence < LOW_CONFIDENCE,
-                model_version_id=r.model_version_id,
+                model_version_id=r.model_version_id, time_seconds=r.time_seconds,
+                review_status=reviews.get(r.id),
                 corrected_content=corrected.get(r.id),
             )
             for r in rows
@@ -71,6 +75,8 @@ def create_job(data: JobCreate, response: Response,
         raise AppError(404, "FILE_NOT_FOUND", "Không tìm thấy file")
     if data.type != "ocr" and file.type == "application/pdf":
         raise AppError(400, "UNSUPPORTED_TYPE", "Chức năng này chỉ nhận ảnh JPG hoặc PNG")
+    if data.type != "plate" and file.type == "video/mp4":
+        raise AppError(400, "UNSUPPORTED_TYPE", "Video chỉ dùng để nhận dạng biển số")
     existing = service.active_job(db, file.id, data.type)
     if existing:  # bấm gửi nhiều lần: trả lại việc đang có
         response.status_code = 200

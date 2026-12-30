@@ -1,7 +1,10 @@
 """Xác định loại file từ nội dung thật, không tin đuôi file hay Content-Type."""
 from dataclasses import dataclass
 from io import BytesIO
+from tempfile import TemporaryDirectory
+from pathlib import Path
 
+import cv2
 from PIL import Image
 from pypdf import PdfReader
 from pypdf.errors import DependencyError
@@ -19,6 +22,7 @@ class FileKind:
 JPEG = FileKind("image/jpeg", "jpg")
 PNG = FileKind("image/png", "png")
 PDF = FileKind("application/pdf", "pdf")
+MP4 = FileKind("video/mp4", "mp4")
 
 
 def corrupt() -> AppError:
@@ -74,3 +78,19 @@ def inspect_file(data: bytes) -> FileKind:
         check_pdf(data)
         return PDF
     raise AppError(415, "UNSUPPORTED_TYPE", "Chỉ nhận file JPG, PNG hoặc PDF")
+
+
+def inspect_video(data: bytes) -> None:
+    if data[4:8] != b"ftyp":
+        raise AppError(415, "UNSUPPORTED_TYPE", "Chỉ nhận video MP4 hoặc MOV")
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "video.mp4"
+        path.write_bytes(data)
+        video = cv2.VideoCapture(str(path))
+        fps, frames = video.get(cv2.CAP_PROP_FPS), video.get(cv2.CAP_PROP_FRAME_COUNT)
+        readable = video.read()[0]
+        video.release()
+    if not readable or fps <= 0 or frames <= 0:
+        raise corrupt()
+    if frames / fps > settings.max_video_seconds + 0.5:
+        raise AppError(400, "VIDEO_TOO_LONG", f"Video tối đa {settings.max_video_seconds} giây")

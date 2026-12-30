@@ -21,6 +21,8 @@ class ResultOut(BaseModel):
     confidence: float | None
     low_confidence: bool
     model_version_id: int | None
+    time_seconds: float | None  # chỉ có với video
+    review_status: str | None
     corrected_content: str | None  # bản sửa mới nhất, content giữ nguyên của model
 
 

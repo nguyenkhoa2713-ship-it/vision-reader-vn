@@ -70,26 +70,70 @@ def read(crop: np.ndarray) -> tuple[str, float | None]:
     return "".join(w for w, _ in words), confidence
 
 
+NAME = "opencv-tesseract-baseline"
+
+
+def score(item: Detection) -> float:
+    return -1 if item.confidence is None else item.confidence
+
+
+def to_original(items: list[Detection], scale_x: float, scale_y: float) -> list[Detection]:
+    """Đổi bbox từ ảnh đã thu nhỏ về ảnh gốc (đã xoay theo EXIF)."""
+    for item in items:
+        if item.bbox:
+            x, y, w, h = item.bbox
+            left, top = round(x * scale_x), round(y * scale_y)
+            item.bbox = [left, top, round((x + w) * scale_x) - left, round((y + h) * scale_y) - top]
+    return items
+
+
 def run(path: Path) -> tuple[str, list[Detection]]:
     with Image.open(path) as image:
         width, height = upright_size(image)
-        gray = np.array(prepare(image))
-    # tìm biển trên ảnh đã thu nhỏ, trả bbox theo ảnh gốc (đã xoay theo EXIF)
-    scale_x, scale_y = width / gray.shape[1], height / gray.shape[0]
+        small = prepare(image)
+    found = read_plates(np.array(small))
+    return NAME, to_original(found, width / small.width, height / small.height)
+
+
+def run_video(path: Path) -> tuple[str, list[Detection]]:
+    """Lấy tối đa khoảng 20 khung, mỗi biển giữ lần đọc tin cậy nhất."""
+    video = cv2.VideoCapture(str(path))
+    fps = video.get(cv2.CAP_PROP_FPS) or 25
+    step = max(int(fps * 2), int(video.get(cv2.CAP_PROP_FRAME_COUNT) / 20), 1)
+    best: dict[str, Detection] = {}
+    index = 0
+    try:
+        while video.grab():
+            if index % step == 0:
+                ok, frame = video.retrieve()
+                if ok:
+                    gray = prepare(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)))
+                    height, width = frame.shape[:2]
+                    found = read_plates(np.array(gray), limit=6)
+                    for item in to_original(found, width / gray.width, height / gray.height):
+                        item.time_seconds = round(index / fps, 1)
+                        if item.content not in best or score(item) > score(best[item.content]):
+                            best[item.content] = item
+            index += 1
+    finally:
+        video.release()
+    return NAME, sorted(best.values(), key=lambda d: d.time_seconds)
+
+
+def read_plates(gray: np.ndarray, limit: int = 15) -> list[Detection]:
     found: list[Detection] = []
     try:
-        for x, y, w, h in candidates(gray):
+        boxes = candidates(gray)
+        for x, y, w, h in boxes[:-1][:limit] + boxes[-1:]:
             text, confidence = read(gray[y: y + h, x: x + w])
             plate = normalize(text)
             if plate:
-                left, top = round(x * scale_x), round(y * scale_y)
-                box = [left, top, round((x + w) * scale_x) - left, round((y + h) * scale_y) - top]
-                found.append(Detection(plate, confidence, bbox=box))
+                found.append(Detection(plate, confidence, bbox=[x, y, w, h]))
     except pytesseract.TesseractNotFoundError:
         raise ModelError("MODEL_NOT_AVAILABLE")
-    found.sort(key=lambda d: -1 if d.confidence is None else d.confidence, reverse=True)
+    found.sort(key=score, reverse=True)
     unique: list[Detection] = []
     for item in found:
         if all(item.content != u.content and overlap(item.bbox, u.bbox) < 0.3 for u in unique):
             unique.append(item)
-    return "opencv-tesseract-baseline", unique
+    return unique

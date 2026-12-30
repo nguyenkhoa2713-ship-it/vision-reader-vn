@@ -87,4 +87,8 @@ def test_every_route_is_known():
         "/auth/logout", "/auth/refresh", "/files", "/files/{file_id}/content", "/jobs", "/jobs/{job_id}",
         "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry", "/results", "/results/{job_id}",
         "/ocr/digit", "/jobs/{job_id}/export", "/results/{result_id}/corrections",
+        # kiểm tra quyền ở tests/test_p2.py
+        "/files/video", "/admin/users", "/admin/users/{user_id}", "/admin/corrections",
+        "/admin/corrections/{correction_id}/file", "/admin/corrections/{correction_id}/review",
+        "/admin/stats", "/admin/errors",
     }

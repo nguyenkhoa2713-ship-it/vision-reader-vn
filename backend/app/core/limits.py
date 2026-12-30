@@ -18,7 +18,8 @@ class LimitBodySize:
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
-        limit = settings.max_upload_mb * 1024 * 1024 + OVERHEAD
+        max_mb = settings.max_video_mb if scope["path"] == "/files/video" else settings.max_upload_mb
+        limit = max_mb * 1024 * 1024 + OVERHEAD
         request = Request(scope)
 
         length = request.headers.get("content-length", "")

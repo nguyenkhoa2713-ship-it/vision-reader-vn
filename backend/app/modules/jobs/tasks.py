@@ -59,7 +59,7 @@ def process(job_id: int, attempt: int, make_session) -> None:
                 return  # bị hủy trong lúc chạy, bỏ kết quả
             version_id = model_version_id(db, task, name)
             db.add_all(
-                Result(job_id=job_id, page=d.page, content=d.content, bbox=d.bbox,
+                Result(job_id=job_id, page=d.page, content=d.content, bbox=d.bbox, time_seconds=d.time_seconds,
                        confidence=d.confidence, model_version_id=version_id)
                 for d in detections
             )
