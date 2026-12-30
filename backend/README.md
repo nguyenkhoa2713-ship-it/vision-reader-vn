@@ -104,3 +104,15 @@ CI nằm ở `.github/workflows/test.yml` tại **gốc repo** (ngoài `backend/
 | `POST /files/video` | MP4/MOV, tối đa 50 MB và 60 giây, sau đó `POST /jobs` với `type: plate` |
 
 Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có thể bị bỏ sót.
+
+## P3: bãi xe (chỉ admin)
+
+| API | Việc làm |
+| --- | --- |
+| `POST /parking/entry`, `/parking/exit` `{plate}` | Ghi xe vào, xe ra và tính phí |
+| `GET /parking/sessions?state=open\|closed\|unmatched` | Đang gửi, đã ra, cần xử lý tay |
+| `PATCH /parking/sessions/{id}` `{plate}` | Sửa biển đọc sai, tự ghép lượt ra lẻ |
+| `DELETE /parking/sessions/{id}` | Xóa lượt ra lẻ không ghép được |
+| `GET/PUT /parking/config` | Phút miễn phí, số phút mỗi block, giá mỗi block |
+
+Giá mặc định (10 phút miễn phí, 5.000đ mỗi 4 giờ) chỉ là số ví dụ.

@@ -14,6 +14,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.files.router import router as files_router
 from app.modules.jobs.router import router as jobs_router
 from app.modules.ocr.router import router as ocr_router
+from app.modules.parking.router import router as parking_router
 from app.modules.plate.router import router as plate_router
 from app.modules.results.router import router as results_router
 
@@ -26,12 +27,13 @@ register_error_handling(app)
 app.add_middleware(  # thêm sau cùng để bọc ngoài, lỗi cũng có header CORS
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
-    allow_methods=["GET", "POST", "PATCH", "DELETE"],
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["X-Request-ID", "Content-Disposition"],
 )
 
-for router in (auth_router, files_router, jobs_router, results_router, ocr_router, plate_router, admin_router):
+for router in (auth_router, files_router, jobs_router, results_router, ocr_router, plate_router, admin_router,
+               parking_router):
     app.include_router(router)
 
 
