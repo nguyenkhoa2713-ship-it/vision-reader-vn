@@ -6,8 +6,9 @@ type Result = { id: number; page: number; content: string; corrected_content: st
 export type Job = { id: number; type: string; status: string; error_message: string | null;
   note: string | null; results: Result[] };
 
-export const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in (tiếng Anh, không dấu)", digit: "Chữ số viết tay", plate: "Biển số xe" };
+export const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in (tiếng Anh, không dấu)", hand: "Chữ viết tay (thử nghiệm)", digit: "Chữ số viết tay", plate: "Biển số xe" };
 const isOcr = (type: string) => type === "ocr" || type === "ocr_en";
+const isText = (type: string) => isOcr(type) || type === "hand";
 const running = (job: Job) => job.status === "pending" || job.status === "processing";
 
 // initial và source: mở lại một mục trong lịch sử, khi đó không hiện phần tải lên
@@ -170,9 +171,9 @@ function Results({ job }: { job: Job }) {
       <h2>Kết quả</h2>
       {job.results.map((r, i) => (
         <label key={r.id}>
-          {isOcr(job.type) ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
+          {isText(job.type) ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
           {r.time_seconds != null && ` (giây ${r.time_seconds})`}
-          <textarea rows={isOcr(job.type) ? 8 : 1} value={text[r.id]} disabled={busy}
+          <textarea rows={isText(job.type) ? 8 : 1} value={text[r.id]} disabled={busy}
             onChange={(e) => setText({ ...text, [r.id]: e.target.value })} />
           <small className={r.low_confidence ? "error" : ""}>
             {r.confidence === null ? "Chưa đánh giá được độ tin cậy"
@@ -182,14 +183,14 @@ function Results({ job }: { job: Job }) {
       ))}
       <div className="actions">
         <button onClick={save} disabled={busy || !changed.length || changed.some((r) => !text[r.id])}>Lưu bản sửa</button>
-        {isOcr(job.type) && ["txt", "docx"].map((format) => (
+        {isText(job.type) && ["txt", "docx"].map((format) => (
           <button key={format} className="link" disabled={busy || changed.length > 0}
             onClick={() => run(() => download(`/jobs/${job.id}/export?format=${format}`, `ket-qua-${job.id}.${format}`))}>
             Tải {format.toUpperCase()}
           </button>
         ))}
       </div>
-      {isOcr(job.type) && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
+      {isText(job.type) && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
       <p role="status">{message}</p>
     </>
   );
