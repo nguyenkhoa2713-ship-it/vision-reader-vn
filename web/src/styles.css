@@ -111,3 +111,5 @@ small, .history { font-variant-numeric:tabular-nums; }
 .skeleton { height:6.5rem; border-radius:12px; background:var(--line); animation:pulse 1.2s ease-in-out infinite alternate; }
 @keyframes pulse { to { opacity:.45; } }
 @media (prefers-reduced-motion:reduce) { .skeleton { animation:none; } }
+.history:empty { display:none; }
+.page a { color:var(--blue); }
