@@ -1,0 +1,36 @@
+:root { --ink:#14213d; --paper:#eef1f4; --blue:#1d4ed8; --mark:#f5b700; --red:#b42318;
+  font-family:"Be Vietnam Pro",system-ui,sans-serif; color:var(--ink); background:var(--paper); line-height:1.6; color-scheme:light; }
+* { box-sizing:border-box; }
+body { margin:0; }
+h1 { line-height:1.25; margin:0 0 .5rem; }
+h2 { margin:0; font-size:1.25rem; }
+.auth { min-height:100dvh; display:grid; grid-template-columns:1.2fr 1fr; }
+.intro { background:var(--ink); color:#fff; padding:clamp(1.5rem,6vw,5rem); display:flex; flex-direction:column; justify-content:center; }
+.intro p { max-width:42ch; }
+.frame { align-self:flex-start; position:relative; border:3px solid var(--mark); padding:.75rem; margin:0 0 3rem; }
+.plate { display:block; background:#fff; color:#000; font-size:clamp(1.8rem,4vw,3rem); font-weight:700; padding:.25rem 1.25rem; border-radius:6px; }
+.tag { position:absolute; left:-3px; top:100%; background:var(--mark); color:var(--ink); padding:0 .6rem; font-size:.85rem; font-weight:500; }
+form { align-self:center; justify-self:center; width:min(100% - 3rem,22rem); display:grid; gap:1rem; padding:2rem 0; }
+label, .field { display:grid; gap:.3rem; font-weight:500; }
+input { width:100%; min-width:0; min-height:44px; font:inherit; padding:.65rem .75rem; border:1px solid #667085; border-radius:6px; }
+small { font-weight:400; }
+button { min-height:44px; font:inherit; font-weight:500; cursor:pointer; background:var(--blue); color:#fff; border:0; border-radius:6px; padding:.7rem 1rem; }
+button:disabled { opacity:.6; cursor:wait; }
+.password { display:flex; gap:.5rem; }
+button.link { min-width:44px; background:none; color:var(--blue); padding:.25rem .5rem; }
+button:not(.link):hover:enabled { background:#1e40af; }
+button.link:hover:enabled { text-decoration:underline; }
+:focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+.error { color:var(--red); margin:0; }
+header { display:flex; flex-wrap:wrap; gap:1rem; align-items:center; padding:.75rem 1.5rem; background:#fff; }
+header span { margin-left:auto; overflow-wrap:anywhere; }
+.page { max-width:48rem; margin:0 auto; padding:2rem 1.5rem; }
+.center { min-height:100dvh; display:grid; place-content:center; justify-items:center; padding:1rem; }
+.intro > * { max-width:32rem; }
+@media (max-width:760px) {
+  .auth { grid-template-columns:1fr; grid-template-rows:auto 1fr; }
+  .intro { padding:1.25rem 1.5rem; }
+  .intro h1 { font-size:1.35rem; margin:0; }
+  .intro p, .frame { display:none; } /* để form hiện ngay, không phải cuộn */
+  form { align-self:start; }
+}
