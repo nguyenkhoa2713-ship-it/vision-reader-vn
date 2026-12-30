@@ -126,11 +126,31 @@ def read_plates(image: np.ndarray) -> list[Detection]:
     return sorted(found, key=score, reverse=True)
 
 
+def read_rotated(image: np.ndarray, angle: float) -> list[Detection]:
+    """Đọc trên ảnh đã xoay rồi đưa khung về toạ độ ảnh chưa xoay."""
+    height, width = image.shape[:2]
+    matrix = cv2.getRotationMatrix2D((width / 2, height / 2), angle, 1)
+    found = read_plates(cv2.warpAffine(image, matrix, (width, height)))
+    back = cv2.invertAffineTransform(matrix)
+    for item in found:
+        x, y, w, h = item.bbox
+        corners = np.array([[[x, y], [x + w, y], [x + w, y + h], [x, y + h]]], dtype=float)
+        points = cv2.transform(corners, back)[0]
+        left, top = np.clip(points.min(axis=0), 0, [width, height]).round().astype(int).tolist()
+        right, bottom = np.clip(points.max(axis=0), 0, [width, height]).round().astype(int).tolist()
+        item.bbox = [left, top, right - left, bottom - top]
+    return found
+
+
 def run(path: Path) -> tuple[str, list[Detection]]:
     with Image.open(path) as image:
         width, height = upright_size(image)
         small = to_bgr(image)
-    return NAME, to_original(read_plates(small), width / small.shape[1], height / small.shape[0])
+    found = read_plates(small)
+    if not found:  # biển nghiêng nhiều: thử xoay, lấy góc đọc được tổng điểm cao nhất
+        found = max((read_rotated(small, angle) for angle in (-35, 35)),
+                    key=lambda items: sum(max(score(d), 0) for d in items))
+    return NAME, to_original(found, width / small.shape[1], height / small.shape[0])
 
 
 def run_video(path: Path) -> tuple[str, list[Detection]]:
