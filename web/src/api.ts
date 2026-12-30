@@ -40,6 +40,7 @@ function save(tokens: Tokens) {
 export function clearSession() {
   access = "";
   localStorage.removeItem(KEY);
+  globalThis.dispatchEvent?.(new Event("session-end"));
 }
 
 export const SESSION_KEY = KEY;
@@ -73,10 +74,23 @@ function refresh(): Promise<boolean> {
 }
 
 /** Dùng cho mọi API cần đăng nhập: gặp 401 thì làm mới token rồi thử lại một lần. */
+async function authorized(path: string, init?: RequestInit): Promise<Response> {
+  const response = await send(path, init);
+  return response.status === 401 && (await refresh()) ? send(path, init) : response;
+}
+
 export async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let response = await send(path, init);
-  if (response.status === 401 && (await refresh())) response = await send(path, init);
-  return read<T>(response);
+  return read<T>(await authorized(path, init));
+}
+
+export async function download(path: string, name: string) {
+  const response = await authorized(path);
+  if (!response.ok) await read(response);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 export async function restore(): Promise<User | null> {

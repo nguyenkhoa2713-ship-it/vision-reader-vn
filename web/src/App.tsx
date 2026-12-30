@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { logout, restore, SESSION_KEY, type User } from "./api.ts";
 import { AuthScreen } from "./AuthScreen.tsx";
+import { Workspace } from "./Workspace.tsx";
 
 export function App() {
   const [user, setUser] = useState<User | null>();
@@ -17,8 +18,13 @@ export function App() {
     const sync = (e: StorageEvent) => {
       if (e.key === SESSION_KEY && !e.newValue) setUser(null);
     };
+    const end = () => setUser(null);
     window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
+    window.addEventListener("session-end", end);
+    return () => {
+      window.removeEventListener("storage", sync);
+      window.removeEventListener("session-end", end);
+    };
   }, []);
 
   if (error) return <main className="center"><p role="alert">{error}</p><button onClick={load}>Thử lại</button></main>;
@@ -35,8 +41,7 @@ export function App() {
         </button>
       </header>
       <main className="page">
-        <h1>Bạn đã đăng nhập</h1>
-        <p>Phần tải ảnh và xem kết quả sẽ nằm ở đây.</p>
+        <Workspace />
       </main>
     </>
   );

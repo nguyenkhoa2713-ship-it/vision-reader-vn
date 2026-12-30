@@ -34,3 +34,18 @@ header span { margin-left:auto; overflow-wrap:anywhere; }
   .intro p, .frame { display:none; } /* để form hiện ngay, không phải cuộn */
   form { align-self:start; }
 }
+.page, .upload, .page section { display:grid; gap:1rem; align-content:start; }
+.upload, .page section { max-width:none; }
+.page > h1 { margin:0; }
+.upload { align-self:stretch; justify-self:stretch; width:auto; padding:0; }
+fieldset { display:flex; flex-wrap:wrap; gap:.25rem 1.5rem; border:0; padding:0; margin:0; }
+legend { font-weight:500; }
+.choice { display:flex; align-items:center; gap:.5rem; min-height:44px; font-weight:400; }
+.choice input { width:auto; min-height:0; }
+textarea { width:100%; font:inherit; font-weight:400; padding:.65rem .75rem; border:1px solid #667085; border-radius:6px; resize:vertical; }
+.preview { position:relative; justify-self:start; max-width:100%; }
+.preview img { display:block; max-width:100%; height:auto; }
+.preview svg { position:absolute; inset:0; width:100%; height:100%; }
+.preview rect { fill:none; stroke:var(--mark); stroke-width:3; vector-effect:non-scaling-stroke; }
+.actions { display:flex; flex-wrap:wrap; gap:.75rem; }
+button.link:disabled { cursor:default; }

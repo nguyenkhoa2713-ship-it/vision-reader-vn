@@ -1,0 +1,184 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { download, request } from "./api.ts";
+
+type Result = { id: number; page: number; content: string; corrected_content: string | null;
+  bbox: number[] | null; confidence: number | null; low_confidence: boolean };
+type Job = { id: number; type: string; status: string; error_message: string | null;
+  note: string | null; results: Result[] };
+
+const TYPES = { ocr: "Chữ in", digit: "Chữ số viết tay", plate: "Biển số xe" };
+const running = (job: Job) => job.status === "pending" || job.status === "processing";
+
+export function Workspace() {
+  const [type, setType] = useState("ocr");
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState("");
+  const [size, setSize] = useState<[number, number]>();
+  const [job, setJob] = useState<Job | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const locked = busy || (job !== null && running(job));
+  const fail = (e: Error) => setError(e.message);
+
+  useEffect(() => {
+    setSize(undefined);
+    if (!file?.type.startsWith("image/")) return setPreview("");
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  // hỏi lại mỗi giây cho tới khi xử lý xong; lỗi mạng thì vẫn thử tiếp
+  useEffect(() => {
+    if (!job || !running(job)) return;
+    let stopped = false;
+    let timer: number;
+    const poll = () => {
+      timer = window.setTimeout(async () => {
+        try {
+          const next = await request<Job>(`/jobs/${job.id}`);
+          if (stopped) return;
+          setError("");
+          setJob(next);
+          if (running(next)) poll();
+        } catch (e) {
+          if (stopped) return;
+          fail(e as Error);
+          poll();
+        }
+      }, 1000);
+    };
+    poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [job?.id, job?.status]);
+
+  async function act(work: () => Promise<void>) {
+    setBusy(true);
+    setError("");
+    try { await work(); } catch (e) { fail(e as Error); }
+    setBusy(false);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    act(async () => {
+      setJob(null);
+      const body = new FormData();
+      body.append("file", file);
+      const { id } = await request<{ id: number }>("/files", { method: "POST", body });
+      setJob(await request<Job>("/jobs", { method: "POST", body: JSON.stringify({ file_id: id, type }) }));
+    });
+  }
+
+  const post = (action: string) =>
+    act(async () => setJob(await request<Job>(`/jobs/${job!.id}/${action}`, { method: "POST" })));
+
+  return (
+    <>
+      <h1>Nhận dạng ảnh</h1>
+      <form className="upload" onSubmit={submit}>
+        <fieldset disabled={locked}>
+          <legend>Loại nội dung</legend>
+          {Object.entries(TYPES).map(([value, label]) => (
+            <label key={value} className="choice">
+              <input type="radio" name="type" checked={type === value}
+                onChange={() => { setType(value); setFile(null); setJob(null); }} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <label>
+          {type === "ocr" ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
+          <input key={type} type="file" required disabled={locked}
+            accept={type === "ocr" ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
+            onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
+        </label>
+        <button disabled={locked || !file}>{busy && !job ? "Đang tải lên…" : "Nhận dạng"}</button>
+      </form>
+
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {preview && (
+        <div className="preview">
+          <img src={preview} alt="Ảnh đã chọn"
+            onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
+          {size && (
+            <svg viewBox={`0 0 ${size[0]} ${size[1]}`} aria-hidden="true">
+              {job?.results.map((r) => r.bbox && (
+                <rect key={r.id} x={r.bbox[0]} y={r.bbox[1]} width={r.bbox[2]} height={r.bbox[3]} />
+              ))}
+            </svg>
+          )}
+        </div>
+      )}
+
+      <section aria-live="polite">
+        {job && running(job) && (
+          <p>Đang xử lý… <button className="link" disabled={busy} onClick={() => post("cancel")}>Hủy</button></p>
+        )}
+        {job && (job.status === "failed" || job.status === "cancelled") && (
+          <>
+            <p className="error">{job.error_message ?? (job.status === "cancelled" ? "Đã hủy." : "Xử lý thất bại.")}</p>
+            <button disabled={busy} onClick={() => post("retry")}>Chạy lại</button>
+          </>
+        )}
+        {job?.note && <p>{job.note}</p>}
+        {job?.status === "done" && job.results.length > 0 && <Results key={job.id} job={job} />}
+      </section>
+    </>
+  );
+}
+
+function Results({ job }: { job: Job }) {
+  const initial = Object.fromEntries(job.results.map((r) => [r.id, r.corrected_content ?? r.content]));
+  const [saved, setSaved] = useState<Record<number, string>>(initial);
+  const [text, setText] = useState(saved);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const changed = job.results.filter((r) => text[r.id] !== saved[r.id]);
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true);
+    setMessage("");
+    try { await work(); } catch (e) { setMessage((e as Error).message); }
+    setBusy(false);
+  }
+
+  const save = () => run(async () => {
+    for (const { id } of changed) {
+      const content = text[id];
+      await request(`/results/${id}/corrections`, { method: "POST", body: JSON.stringify({ content }) });
+      setSaved((old) => ({ ...old, [id]: content }));
+    }
+    setMessage("Đã lưu bản sửa.");
+  });
+
+  return (
+    <>
+      <h2>Kết quả</h2>
+      {job.results.map((r, i) => (
+        <label key={r.id}>
+          {job.type === "ocr" ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
+          <textarea rows={job.type === "ocr" ? 8 : 1} value={text[r.id]} disabled={busy}
+            onChange={(e) => setText({ ...text, [r.id]: e.target.value })} />
+          <small className={r.low_confidence ? "error" : ""}>
+            {r.confidence === null ? "Chưa đánh giá được độ tin cậy"
+              : `Độ tin cậy ${Math.round(r.confidence * 100)}%${r.low_confidence ? ", nên kiểm tra lại" : ""}`}
+          </small>
+        </label>
+      ))}
+      <div className="actions">
+        <button onClick={save} disabled={busy || !changed.length || changed.some((r) => !text[r.id])}>Lưu bản sửa</button>
+        {job.type === "ocr" && ["txt", "docx"].map((format) => (
+          <button key={format} className="link" disabled={busy || changed.length > 0}
+            onClick={() => run(() => download(`/jobs/${job.id}/export?format=${format}`, `ket-qua-${job.id}.${format}`))}>
+            Tải {format.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {job.type === "ocr" && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
+      <p role="status">{message}</p>
+    </>
+  );
+}
