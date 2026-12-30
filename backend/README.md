@@ -92,3 +92,15 @@ Test trên PostgreSQL (database test bị **xóa sạch** mỗi lần chạy):
     docker compose run --rm -e TEST_DATABASE_URL=postgresql+psycopg://app:app@db:5432/app_test api pytest
 
 CI nằm ở `.github/workflows/test.yml` tại **gốc repo** (ngoài `backend/`), chạy các lệnh trong `backend/`.
+
+## Admin, video, duyệt bản sửa
+
+| API | Việc làm |
+| --- | --- |
+| `POST /results/{result_id}/corrections` `{content}` | Gửi bản sửa. `result_id` là `results[].id`, không phải mã công việc |
+| `GET /admin/users`, `PATCH /admin/users/{id}` | Xem, khóa, gán vai trò (không áp dụng cho chính mình) |
+| `GET /admin/corrections`, `POST .../{id}/review`, `GET .../{id}/file` | Duyệt bản sửa |
+| `GET /admin/stats`, `GET /admin/errors` | Thống kê, việc bị lỗi |
+| `POST /files/video` | MP4/MOV, tối đa 50 MB và 60 giây, sau đó `POST /jobs` với `type: plate` |
+
+Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có thể bị bỏ sót.

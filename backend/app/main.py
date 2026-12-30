@@ -26,7 +26,7 @@ register_error_handling(app)
 app.add_middleware(  # thêm sau cùng để bọc ngoài, lỗi cũng có header CORS
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
     expose_headers=["X-Request-ID", "Content-Disposition"],
 )

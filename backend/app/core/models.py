@@ -87,6 +87,7 @@ class Result(Base):
     bbox: Mapped[list | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     confidence: Mapped[float | None]
     model_version_id: Mapped[int | None] = mapped_column(ForeignKey("model_versions.id"))
+    time_seconds: Mapped[float | None]  # chỉ có với video
     created_at: Mapped[datetime] = created_at_column()
 
 
@@ -109,10 +110,15 @@ class Correction(Base):
         CheckConstraint(
             "review_status IN ('pending', 'approved', 'rejected')", name="ck_corrections_status"
         ),
+        Index("uq_corrections_pending", "result_id", unique=True,
+              postgresql_where=text("review_status = 'pending'"),
+              sqlite_where=text("review_status = 'pending'")),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     result_id: Mapped[int] = mapped_column(ForeignKey("results.id", ondelete="CASCADE"), index=True)
     content: Mapped[str] = mapped_column(Text)
     review_status: Mapped[str] = mapped_column(String(20), server_default="pending")
+    reviewer_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = created_at_column()

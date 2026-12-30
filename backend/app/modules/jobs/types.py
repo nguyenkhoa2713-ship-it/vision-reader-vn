@@ -7,6 +7,7 @@ class Detection:
     confidence: float | None = None
     page: int = 1
     bbox: list | None = None  # [x, y, rộng, cao]
+    time_seconds: float | None = None
 
 
 class ModelError(Exception):

@@ -145,12 +145,17 @@ def add_correction(
     """Ở đây id là results[].id trong phản hồi của GET /jobs/{id}."""
     owned = db.scalar(
         select(Result.id).join(Job, Job.id == Result.job_id)
-        .where(Result.id == result_id, Job.user_id == user.id)
+        .where(Result.id == result_id, Job.user_id == user.id).with_for_update(of=Result)
     )
     if owned is None:
         raise AppError(404, "RESULT_NOT_FOUND", "Không tìm thấy kết quả")
-    correction = Correction(result_id=result_id, content=data.content)
-    db.add(correction)
+    # mỗi kết quả chỉ có một bản đang chờ duyệt: gửi lại thì ghi đè
+    correction = db.scalar(select(Correction).where(
+        Correction.result_id == result_id, Correction.review_status == "pending"))
+    if correction is None:
+        correction = Correction(result_id=result_id)
+        db.add(correction)
+    correction.content = data.content
     db.commit()
     db.refresh(correction)
     return correction
