@@ -101,7 +101,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
       {error && <p className="error" role="alert">{error}</p>}
 
       {preview && (
-        <div className="preview">
+        <div className={job && running(job) ? "preview scanning" : "preview"}>
           <img src={preview} alt="Ảnh đã chọn"
             onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
           {size && (

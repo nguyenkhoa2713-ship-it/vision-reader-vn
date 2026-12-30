@@ -99,9 +99,9 @@ export function History() {
       </form>
 
       {error && <p className="error" role="alert">{error}</p>}
-      {!data && !error && <p>Đang tải…</p>}
+      {!data && !error && <div className="skeleton" role="status" aria-label="Đang tải lịch sử" />}
       {data && data.total === 0 && (
-        <p>{Object.keys(filter).length ? "Không có mục nào khớp bộ lọc." : "Chưa có gì. Hãy tải ảnh đầu tiên ở mục Nhận dạng."}</p>
+        <p>{Object.keys(filter).length ? "Không có mục nào khớp bộ lọc." : <>Chưa có gì. <a href="#">Tải ảnh đầu tiên</a></>}</p>
       )}
 
       <ul className="history">
