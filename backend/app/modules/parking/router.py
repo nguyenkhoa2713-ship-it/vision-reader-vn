@@ -1,19 +1,20 @@
-"""Bãi xe. Đứng riêng: chỉ nhận chuỗi biển số, không gọi module nhận dạng."""
+"""Bãi xe. Nhận biển gõ tay, hoặc result_id từ công việc đọc biển (ảnh P1, video P2)."""
 import math
 import re
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import ParkingConfig, ParkingSession
+from app.core.models import Correction, Job, ParkingConfig, ParkingSession, Result
 from app.modules.auth.deps import require_admin
+from app.modules.jobs.schemas import LOW_CONFIDENCE
 
 router = APIRouter(prefix="/parking", tags=["parking"], dependencies=[Depends(require_admin)])
 DEFAULT = {"free_minutes": 10, "block_minutes": 240, "price_per_block": 5000}
@@ -32,6 +33,38 @@ class PlateIn(BaseModel):
         return value
 
 
+class GateIn(BaseModel):
+    plate: str | None = Field(None, max_length=20)
+    result_id: int | None = Field(None, ge=1, le=2_147_483_647)
+
+    @model_validator(mode="after")
+    def one_source(self):
+        if (self.plate is None) == (self.result_id is None):
+            raise ValueError("gửi plate hoặc result_id")
+        if self.plate is not None:
+            self.plate = PlateIn(plate=self.plate).plate
+        return self
+
+
+def plate_of(db: Session, data: GateIn) -> str:
+    """Ưu tiên bản người dùng đã sửa (P2); đọc chưa chắc mà chưa sửa thì không nhận."""
+    if data.plate:
+        return data.plate
+    result = db.scalar(select(Result).join(Job, Job.id == Result.job_id)
+                       .where(Result.id == data.result_id, Job.type == "plate"))
+    if result is None:
+        raise AppError(404, "RESULT_NOT_FOUND", "Không tìm thấy kết quả đọc biển")
+    fix = db.scalar(select(Correction).where(
+        Correction.result_id == result.id, Correction.review_status != "rejected"
+    ).order_by(Correction.id.desc()).limit(1))
+    if fix is None and (result.confidence or 0) < LOW_CONFIDENCE:
+        raise AppError(409, "LOW_CONFIDENCE", "Biển đọc chưa chắc, hãy sửa kết quả hoặc gõ biển")
+    try:
+        return PlateIn(plate=fix.content if fix else result.content).plate
+    except ValueError:
+        raise AppError(400, "INVALID_PLATE", "Biển số không hợp lệ")
+
+
 class Config(BaseModel):
     free_minutes: int = Field(ge=0, le=1440)
     block_minutes: int = Field(ge=1, le=10_080)
@@ -44,6 +77,8 @@ class SessionOut(BaseModel):
     time_in: datetime | None
     time_out: datetime | None
     fee: int | None
+    result_in_id: int | None
+    result_out_id: int | None
 
 
 def aware(value: datetime) -> datetime:
@@ -73,8 +108,9 @@ def already_in() -> AppError:
 
 
 @router.post("/entry", response_model=SessionOut, status_code=201)
-def entry(data: PlateIn, db: Session = Depends(get_db)):
-    session = ParkingSession(plate=data.plate, time_in=datetime.now(timezone.utc))
+def entry(data: GateIn, db: Session = Depends(get_db)):
+    session = ParkingSession(plate=plate_of(db, data), time_in=datetime.now(timezone.utc),
+                             result_in_id=data.result_id)
     db.add(session)
     try:
         db.commit()
@@ -84,22 +120,24 @@ def entry(data: PlateIn, db: Session = Depends(get_db)):
 
 
 @router.post("/exit", response_model=SessionOut)
-def leave(data: PlateIn, db: Session = Depends(get_db)):
+def leave(data: GateIn, db: Session = Depends(get_db)):
     """Không có lượt vào thì vẫn ghi lại (time_in trống) để xử lý tay."""
+    plate = plate_of(db, data)
     if db.get_bind().dialect.name == "postgresql":  # hai lần bấm cùng lúc phải xếp hàng
-        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(data.plate))))
+        db.execute(select(func.pg_advisory_xact_lock(func.hashtext(plate))))
     now = datetime.now(timezone.utc)
-    session = open_session(db, data.plate)
+    session = open_session(db, plate)
     if session is None:
         repeated = db.scalar(select(ParkingSession).where(
-            ParkingSession.plate == data.plate, ParkingSession.time_out > now - REPEAT
+            ParkingSession.plate == plate, ParkingSession.time_out > now - REPEAT
         ).order_by(ParkingSession.id.desc()).limit(1))
         if repeated:
             return repeated
     if session:
         session.time_out, session.fee = now, fee_for(db, session.time_in, now)
+        session.result_out_id = data.result_id
     else:
-        session = ParkingSession(plate=data.plate, time_out=now)
+        session = ParkingSession(plate=plate, time_out=now, result_out_id=data.result_id)
         db.add(session)
     db.commit()
     return session
@@ -125,6 +163,7 @@ def fix_plate(data: PlateIn, session_id: int = Path(ge=1, le=2_147_483_647), db:
         match = open_session(db, data.plate)
         if match and aware(match.time_in) <= aware(session.time_out):
             match.time_out = session.time_out
+            match.result_out_id = session.result_out_id
             match.fee = fee_for(db, match.time_in, match.time_out)
             db.delete(session)
             db.commit()

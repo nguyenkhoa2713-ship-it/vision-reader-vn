@@ -137,6 +137,11 @@ class ParkingSession(Base):
     time_in: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # trống: thiếu lượt vào
     time_out: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     fee: Mapped[int | None]
+    # Kết quả nhận dạng đã dùng lúc vào, lúc ra (trống nếu gõ tay)
+    result_in_id: Mapped[int | None] = mapped_column(
+        ForeignKey("results.id", ondelete="SET NULL", name="fk_parking_result_in"))
+    result_out_id: Mapped[int | None] = mapped_column(
+        ForeignKey("results.id", ondelete="SET NULL", name="fk_parking_result_out"))
 
 
 class ParkingConfig(Base):

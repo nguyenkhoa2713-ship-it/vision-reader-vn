@@ -115,4 +115,7 @@ Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có th�
 | `DELETE /parking/sessions/{id}` | Xóa lượt ra lẻ không ghép được |
 | `GET/PUT /parking/config` | Phút miễn phí, số phút mỗi block, giá mỗi block |
 
+`entry`, `exit` nhận `{plate}` hoặc `{result_id}` (là `results[].id` của việc đọc biển, ảnh hoặc video).
+Nếu đã sửa kết quả thì dùng bản sửa. Độ tin cậy dưới 0.6 mà chưa sửa thì trả `LOW_CONFIDENCE`.
+
 Giá mặc định (10 phút miễn phí, 5.000đ mỗi 4 giờ) chỉ là số ví dụ.
