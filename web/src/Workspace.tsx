@@ -2,19 +2,20 @@ import { type FormEvent, useEffect, useState } from "react";
 import { download, request } from "./api.ts";
 
 type Result = { id: number; page: number; content: string; corrected_content: string | null;
-  bbox: number[] | null; confidence: number | null; low_confidence: boolean };
-type Job = { id: number; type: string; status: string; error_message: string | null;
+  time_seconds?: number | null; bbox: number[] | null; confidence: number | null; low_confidence: boolean };
+export type Job = { id: number; type: string; status: string; error_message: string | null;
   note: string | null; results: Result[] };
 
-const TYPES = { ocr: "Chữ in", digit: "Chữ số viết tay", plate: "Biển số xe" };
+export const TYPES = { ocr: "Chữ in", digit: "Chữ số viết tay", plate: "Biển số xe" };
 const running = (job: Job) => job.status === "pending" || job.status === "processing";
 
-export function Workspace() {
+// initial và source: mở lại một mục trong lịch sử, khi đó không hiện phần tải lên
+export function Workspace({ initial, source }: { initial?: Job; source?: Blob }) {
   const [type, setType] = useState("ocr");
-  const [file, setFile] = useState<File | null>(null);
+  const [file, setFile] = useState<Blob | null>(source ?? null);
   const [preview, setPreview] = useState("");
   const [size, setSize] = useState<[number, number]>();
-  const [job, setJob] = useState<Job | null>(null);
+  const [job, setJob] = useState<Job | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const locked = busy || (job !== null && running(job));
@@ -76,8 +77,8 @@ export function Workspace() {
 
   return (
     <>
-      <h1>Nhận dạng ảnh</h1>
-      <form className="upload" onSubmit={submit}>
+      {!initial && <h1>Nhận dạng ảnh</h1>}
+      {!initial && <form className="upload" onSubmit={submit}>
         <fieldset disabled={locked}>
           <legend>Loại nội dung</legend>
           {Object.entries(TYPES).map(([value, label]) => (
@@ -95,7 +96,7 @@ export function Workspace() {
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
         </label>
         <button disabled={locked || !file}>{busy && !job ? "Đang tải lên…" : "Nhận dạng"}</button>
-      </form>
+      </form>}
 
       {error && <p className="error" role="alert">{error}</p>}
 
@@ -160,6 +161,7 @@ function Results({ job }: { job: Job }) {
       {job.results.map((r, i) => (
         <label key={r.id}>
           {job.type === "ocr" ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
+          {r.time_seconds != null && ` (giây ${r.time_seconds})`}
           <textarea rows={job.type === "ocr" ? 8 : 1} value={text[r.id]} disabled={busy}
             onChange={(e) => setText({ ...text, [r.id]: e.target.value })} />
           <small className={r.low_confidence ? "error" : ""}>

@@ -83,11 +83,15 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return read<T>(await authorized(path, init));
 }
 
-export async function download(path: string, name: string) {
+export async function fetchBlob(path: string): Promise<Blob> {
   const response = await authorized(path);
   if (!response.ok) await read(response);
+  return response.blob();
+}
+
+export async function download(path: string, name: string) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(await response.blob());
+  link.href = URL.createObjectURL(await fetchBlob(path));
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);

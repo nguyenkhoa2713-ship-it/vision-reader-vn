@@ -53,3 +53,15 @@ def test_delete_running_job_discards_result(auth_client, queue):
     auth_client.delete(f"/results/{job['id']}", headers=headers)
     tasks.process(*queue[0], auth_client.make_session)
     assert auth_client.get(f"/jobs/{job['id']}", headers=headers).status_code == 404
+
+
+def test_preview_uses_latest_correction(auth_client, queue):
+    headers = sign_in(auth_client)
+    job = make_job(auth_client, headers)
+    tasks.process(*queue[0], auth_client.make_session)
+    result_id = auth_client.get(f"/jobs/{job['id']}", headers=headers).json()["results"][0]["id"]
+    for content in ("sua lan 1", "sua lan 2 " + "x" * 200):
+        auth_client.post(f"/results/{result_id}/corrections", json={"content": content}, headers=headers)
+
+    preview = auth_client.get("/results", headers=headers).json()["items"][0]["preview"]
+    assert preview == ("sua lan 2 " + "x" * 200)[:100]
