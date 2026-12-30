@@ -11,7 +11,7 @@ from app.core.models import Correction, Job, Result, User
 from app.modules.auth.deps import get_current_user
 from app.modules.jobs import service
 from app.modules.jobs.corrections import latest_corrections
-from app.modules.jobs.schemas import LOW_CONFIDENCE, JobCreate, JobOut, ResultOut
+from app.modules.jobs.schemas import DIGIT_LOW_CONFIDENCE, LOW_CONFIDENCE, JobCreate, JobOut, ResultOut
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
 logger = logging.getLogger("app")
@@ -39,7 +39,8 @@ def job_out(db: Session, job: Job) -> JobOut:
         results=[
             ResultOut(
                 id=r.id, page=r.page, content=r.content, bbox=r.bbox, confidence=r.confidence,
-                low_confidence=r.confidence is not None and r.confidence < LOW_CONFIDENCE,
+                low_confidence=r.confidence is not None
+                and r.confidence < (DIGIT_LOW_CONFIDENCE if job.type == "digit" else LOW_CONFIDENCE),
                 model_version_id=r.model_version_id, time_seconds=r.time_seconds,
                 review_status=reviews.get(r.id),
                 corrected_content=corrected.get(r.id),
