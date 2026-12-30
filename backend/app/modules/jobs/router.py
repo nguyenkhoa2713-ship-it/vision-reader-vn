@@ -74,7 +74,7 @@ def create_job(data: JobCreate, response: Response,
     file = service.lock_file(db, data.file_id, user.id)
     if file is None:
         raise AppError(404, "FILE_NOT_FOUND", "Không tìm thấy file")
-    if data.type != "ocr" and file.type == "application/pdf":
+    if data.type not in ("ocr", "ocr_en") and file.type == "application/pdf":
         raise AppError(400, "UNSUPPORTED_TYPE", "Chức năng này chỉ nhận ảnh JPG hoặc PNG")
     if data.type != "plate" and file.type == "video/mp4":
         raise AppError(400, "UNSUPPORTED_TYPE", "Video chỉ dùng để nhận dạng biển số")
@@ -137,7 +137,7 @@ def export_job(format: Literal["txt", "docx"] = "txt", job_id: int = JobId,
     from app.modules.jobs import export
 
     job = own_job(db, job_id, user)
-    if job.type != "ocr" or job.status != "done":
+    if job.type not in ("ocr", "ocr_en") or job.status != "done":
         raise AppError(409, "CANNOT_EXPORT", "Chỉ xuất được kết quả trích xuất văn bản đã xong")
     corrected = latest_corrections(db, job.id)
     rows = db.scalars(select(Result).where(Result.job_id == job.id).order_by(Result.page, Result.id))
