@@ -1,11 +1,19 @@
 import { useEffect, useState } from "react";
 import { logout, restore, SESSION_KEY, type User } from "./api.ts";
 import { AuthScreen } from "./AuthScreen.tsx";
+import { History } from "./History.tsx";
 import { Workspace } from "./Workspace.tsx";
 
 export function App() {
   const [user, setUser] = useState<User | null>();
   const [error, setError] = useState("");
+  const [view, setView] = useState(location.hash);
+
+  useEffect(() => {
+    const change = () => setView(location.hash);
+    window.addEventListener("hashchange", change);
+    return () => window.removeEventListener("hashchange", change);
+  }, []);
 
   function load() {
     setError("");
@@ -35,13 +43,17 @@ export function App() {
     <>
       <header>
         <strong>Vision Reader</strong>
+        <nav>
+          <a href="#" aria-current={view !== "#lich-su" ? "page" : undefined}>Nhận dạng</a>
+          <a href="#lich-su" aria-current={view === "#lich-su" ? "page" : undefined}>Lịch sử</a>
+        </nav>
         <span>{user.email}</span>
         <button className="link" onClick={() => logout().catch(() => {}).finally(() => setUser(null))}>
           Đăng xuất
         </button>
       </header>
       <main className="page">
-        <Workspace />
+        {view === "#lich-su" ? <History /> : <Workspace />}
       </main>
     </>
   );
