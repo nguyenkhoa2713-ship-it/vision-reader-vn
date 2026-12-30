@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-TaskType = Literal["digit", "ocr", "plate"]
+TaskType = Literal["digit", "ocr", "ocr_en", "plate"]
 Status = Literal["pending", "processing", "done", "failed", "cancelled"]
 LOW_CONFIDENCE = 0.6
 DIGIT_LOW_CONFIDENCE = 0.9  # ngưỡng chọn trên tập validation, xem models/digit_cnn_v2.json

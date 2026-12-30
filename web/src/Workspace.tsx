@@ -6,7 +6,8 @@ type Result = { id: number; page: number; content: string; corrected_content: st
 export type Job = { id: number; type: string; status: string; error_message: string | null;
   note: string | null; results: Result[] };
 
-export const TYPES = { ocr: "Chữ in", digit: "Chữ số viết tay", plate: "Biển số xe" };
+export const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in (tiếng Anh, không dấu)", digit: "Chữ số viết tay", plate: "Biển số xe" };
+const isOcr = (type: string) => type === "ocr" || type === "ocr_en";
 const running = (job: Job) => job.status === "pending" || job.status === "processing";
 
 // initial và source: mở lại một mục trong lịch sử, khi đó không hiện phần tải lên
@@ -81,18 +82,27 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
       {!initial && <form className="upload" onSubmit={submit}>
         <fieldset disabled={locked}>
           <legend>Loại nội dung</legend>
-          {Object.entries(TYPES).map(([value, label]) => (
+          {Object.entries(TYPES).filter(([value]) => value !== "ocr_en").map(([value, label]) => (
             <label key={value} className="choice">
-              <input type="radio" name="type" checked={type === value}
+              <input type="radio" name="type" checked={type === value || (value === "ocr" && isOcr(type))}
                 onChange={() => { setType(value); setFile(null); setJob(null); }} />
               {label}
             </label>
           ))}
         </fieldset>
+        {isOcr(type) && (
+          <label>
+            Ngôn ngữ
+            <select value={type} disabled={locked} onChange={(e) => { setType(e.target.value); setJob(null); }}>
+              <option value="ocr">Tiếng Việt</option>
+              <option value="ocr_en">Tiếng Anh, không dấu</option>
+            </select>
+          </label>
+        )}
         <label>
-          {type === "ocr" ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
-          <input key={type} type="file" required disabled={locked}
-            accept={type === "ocr" ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
+          {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
+          <input key={isOcr(type) ? "ocr" : type} type="file" required disabled={locked}
+            accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
             onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
         </label>
         <button disabled={locked || !file}>{busy && !job ? "Đang tải lên…" : "Nhận dạng"}</button>
@@ -160,9 +170,9 @@ function Results({ job }: { job: Job }) {
       <h2>Kết quả</h2>
       {job.results.map((r, i) => (
         <label key={r.id}>
-          {job.type === "ocr" ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
+          {isOcr(job.type) ? `Trang ${r.page}` : `Kết quả ${i + 1}`}
           {r.time_seconds != null && ` (giây ${r.time_seconds})`}
-          <textarea rows={job.type === "ocr" ? 8 : 1} value={text[r.id]} disabled={busy}
+          <textarea rows={isOcr(job.type) ? 8 : 1} value={text[r.id]} disabled={busy}
             onChange={(e) => setText({ ...text, [r.id]: e.target.value })} />
           <small className={r.low_confidence ? "error" : ""}>
             {r.confidence === null ? "Chưa đánh giá được độ tin cậy"
@@ -172,14 +182,14 @@ function Results({ job }: { job: Job }) {
       ))}
       <div className="actions">
         <button onClick={save} disabled={busy || !changed.length || changed.some((r) => !text[r.id])}>Lưu bản sửa</button>
-        {job.type === "ocr" && ["txt", "docx"].map((format) => (
+        {isOcr(job.type) && ["txt", "docx"].map((format) => (
           <button key={format} className="link" disabled={busy || changed.length > 0}
             onClick={() => run(() => download(`/jobs/${job.id}/export?format=${format}`, `ket-qua-${job.id}.${format}`))}>
             Tải {format.toUpperCase()}
           </button>
         ))}
       </div>
-      {job.type === "ocr" && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
+      {isOcr(job.type) && changed.length > 0 && <small>Lưu bản sửa trước khi tải tệp.</small>}
       <p role="status">{message}</p>
     </>
   );
