@@ -52,3 +52,34 @@ def test_double_exit_and_delete_unmatched(auth_client):
     assert auth_client.delete(f"{url}/{first['id']}", headers=headers).status_code == 409
     assert auth_client.delete(f"{url}/{lost['id']}", headers=headers).status_code == 204
     assert auth_client.get(f"{url}?state=unmatched", headers=headers).json() == []
+
+
+def test_entry_from_recognition_result(auth_client, tmp_path, monkeypatch):
+    from app.core.config import settings
+    from app.modules.jobs import service, tasks
+    from tests.helpers import upload_image
+
+    monkeypatch.setattr(settings, "upload_dir", str(tmp_path))
+    sent = []
+    monkeypatch.setattr(service, "enqueue", lambda *args: sent.append(args))
+    headers = sign_in(auth_client)
+    with auth_client.make_session() as db:
+        db.query(User).update({"role": "admin"})
+        db.commit()
+
+    body = {"file_id": upload_image(auth_client, headers), "type": "plate"}
+    job = auth_client.post("/jobs", json=body, headers=headers).json()
+    tasks.process(*sent[0], auth_client.make_session)
+    result_id = auth_client.get(f"/jobs/{job['id']}", headers=headers).json()["results"][0]["id"]
+
+    def gate(url, data):
+        return auth_client.post(url, json=data, headers=headers)
+
+    # model giả trả độ tin cậy 0.55 nên phải sửa trước
+    assert gate("/parking/entry", {"result_id": result_id}).json()["code"] == "LOW_CONFIDENCE"
+    gate(f"/results/{result_id}/corrections", {"content": "51F-999.88"})
+    entered = gate("/parking/entry", {"result_id": result_id}).json()
+    assert (entered["plate"], entered["result_in_id"]) == ("51F99988", result_id)
+    left = gate("/parking/exit", {"result_id": result_id}).json()
+    assert (left["id"], left["result_out_id"]) == (entered["id"], result_id)
+    assert gate("/parking/entry", {}).status_code == 422
