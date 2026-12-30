@@ -5,3 +5,4 @@ __pycache__/
 uploads/
 
 models/*.joblib
+backend/cat_dong/
