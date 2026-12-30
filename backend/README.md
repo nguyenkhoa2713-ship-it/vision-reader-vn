@@ -71,8 +71,9 @@ Khi chuyển sang thư mục code mới, nhớ chép `uploads/` theo, vì databa
 - Ghép giao diện bằng kết quả giả: `MODEL_MODE=fake docker compose up --build`
 - Chữ in: Tesseract `vie+eng`, cài sẵn trong Docker.
 - Chữ số: CNN có sẵn ở `models/digit_cnn_v2.onnx` (test MNIST 99,51%), không cần train. Độ tin cậy dưới 0.9 thì cảnh báo.
-- Biển số: bản cơ sở OpenCV + Tesseract, chỉ tốt với ảnh gần, rõ, thẳng. `confidence` là điểm đọc chữ của Tesseract,
-  không phải xác suất đúng biển; `null` nghĩa là không chấm được. `bbox` `[x, y, rộng, cao]` tính theo ảnh gốc đã xoay theo EXIF.
+- Biển số: YOLOv9 tìm biển, PaddleOCR đọc chữ (đúng 24/30 biển sưu tầm). Lần chạy đầu cần mạng để tải model.
+  Đọc sai định dạng thì `confidence` là `null`, bãi xe yêu cầu sửa tay. `confidence` là điểm đọc chữ,
+  không phải xác suất đúng biển. `bbox` `[x, y, rộng, cao]` tính theo ảnh gốc đã xoay theo EXIF.
 
 ## Bổ sung ở bước 9
 

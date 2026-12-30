@@ -70,7 +70,7 @@ def test_video_keeps_best_reading(tmp_path, monkeypatch):
     from app.modules.plate import engine
 
     scores = iter([0.4, 0.9])
-    monkeypatch.setattr(engine, "read_plates", lambda gray, limit: [Detection("30A12345", next(scores))])
+    monkeypatch.setattr(engine, "read_plates", lambda image: [Detection("30A12345", next(scores))])
     _, found = engine.run_video(make_video(tmp_path / "v.mp4", 4))
     assert [(d.confidence, d.time_seconds) for d in found] == [(0.9, 2.0)]
 

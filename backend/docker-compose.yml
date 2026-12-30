@@ -8,6 +8,7 @@ x-app: &app
     ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
   volumes:
     - .:/code
+    - modelcache:/root   # giữ model đã tải giữa các lần tạo lại container
   depends_on:
     db:
       condition: service_healthy
@@ -54,3 +55,4 @@ services:
 
 volumes:
   pgdata:
+  modelcache:
