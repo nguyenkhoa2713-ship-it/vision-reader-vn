@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.core.models import Correction, File, Job, Result, User
 from app.modules.auth.deps import get_current_user
 from app.modules.jobs import service
+from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.router import own_job
 from app.modules.jobs.schemas import Status, TaskType
 
@@ -80,14 +81,18 @@ def history(
         .limit(page_size).offset((page - 1) * page_size)
     ).all()
 
-    previews: dict[int, str] = {}
+    first: dict[int, tuple[int, str]] = {}  # job_id -> (result_id, đoạn đầu) của trang đầu
+    job_ids = [job.id for job, _ in rows]
     if rows:
-        for job_id, content in db.execute(
-            select(Result.job_id, func.substr(Result.content, 1, 100))
-            .where(Result.job_id.in_([job.id for job, _ in rows]))
+        for job_id, result_id, content in db.execute(
+            select(Result.job_id, Result.id, func.substr(Result.content, 1, 100))
+            .where(Result.job_id.in_(job_ids))
             .order_by(Result.page, Result.id)
         ):
-            previews.setdefault(job_id, content)
+            first.setdefault(job_id, (result_id, content))
+    corrected = latest_corrections(db, *job_ids)
+    previews = {job_id: corrected.get(result_id, content)[:100]
+                for job_id, (result_id, content) in first.items()}
 
     items = [
         HistoryItem(id=job.id, file_id=job.file_id, file_name=name, type=job.type,
