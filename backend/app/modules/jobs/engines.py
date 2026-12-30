@@ -10,6 +10,7 @@ FAKE = {
     "digit": Detection("7", 0.98),
     "ocr": Detection("Đây là văn bản giả để ghép giao diện.\nDòng thứ hai.", 0.91),
     "ocr_en": Detection("Fake English text.", 0.91),
+    "hand": Detection("Chữ viết tay giả.", 0.8),
     "plate": Detection("30A12345", 0.55, bbox=[10, 10, 200, 60]),
 }
 
@@ -27,5 +28,8 @@ def run(task: str, path: Path) -> tuple[str, list[Detection]]:
     if task == "ocr_en":
         from app.modules.ocr import english
         return english.run(path)
+    if task == "hand":
+        from app.modules.ocr import handwriting
+        return handwriting.run(path)
     from app.modules.plate import engine
     return engine.run_video(path) if path.suffix == ".mp4" else engine.run(path)

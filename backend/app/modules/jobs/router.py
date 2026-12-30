@@ -137,7 +137,7 @@ def export_job(format: Literal["txt", "docx"] = "txt", job_id: int = JobId,
     from app.modules.jobs import export
 
     job = own_job(db, job_id, user)
-    if job.type not in ("ocr", "ocr_en") or job.status != "done":
+    if job.type not in ("ocr", "ocr_en", "hand") or job.status != "done":
         raise AppError(409, "CANNOT_EXPORT", "Chỉ xuất được kết quả trích xuất văn bản đã xong")
     corrected = latest_corrections(db, job.id)
     rows = db.scalars(select(Result).where(Result.job_id == job.id).order_by(Result.page, Result.id))
