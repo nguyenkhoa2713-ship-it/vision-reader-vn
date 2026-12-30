@@ -14,3 +14,7 @@ uploads/
 *.onnx
 .ipynb_checkpoints/
 .DS_Store
+
+bo_anh/
+
+bo_anh/
