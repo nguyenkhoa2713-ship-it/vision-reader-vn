@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { download, request } from "./api.ts";
+import { DrawPad } from "./DrawPad.tsx";
 
 type Result = { id: number; page: number; content: string; corrected_content: string | null;
   time_seconds?: number | null; bbox: number[] | null; confidence: number | null; low_confidence: boolean };
@@ -20,6 +21,8 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
   const [job, setJob] = useState<Job | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [draw, setDraw] = useState(true); // chữ số: vẽ tay hay tải ảnh
+  const drawing = !initial && type === "digit" && draw;
   const locked = busy || (job !== null && running(job));
   const fail = (e: Error) => setError(e.message);
 
@@ -100,18 +103,34 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
             </select>
           </label>
         )}
-        <label>
-          {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
-          <input key={isOcr(type) ? "ocr" : type} type="file" required disabled={locked}
-            accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
-            onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
-        </label>
+        {type === "digit" && (
+          <fieldset disabled={locked}>
+            <legend>Cách nhập</legend>
+            {[true, false].map((value) => (
+              <label key={String(value)} className="choice">
+                <input type="radio" name="input" checked={draw === value}
+                  onChange={() => { setDraw(value); setFile(null); setJob(null); setError(""); }} />
+                {value ? "Vẽ tay" : "Tải ảnh"}
+              </label>
+            ))}
+          </fieldset>
+        )}
+        {drawing ? (
+          <DrawPad disabled={locked} onChange={(next) => { setFile(next); setJob(null); setError(""); }} />
+        ) : (
+          <label>
+            {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"}
+            <input key={isOcr(type) ? "ocr" : type} type="file" required disabled={locked}
+              accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
+              onChange={(e) => { setFile(e.target.files?.[0] ?? null); setJob(null); setError(""); }} />
+          </label>
+        )}
         <button disabled={locked || !file}>{busy && !job ? "Đang tải lên…" : "Nhận dạng"}</button>
       </form>}
 
       {error && <p className="error" role="alert">{error}</p>}
 
-      {preview && (
+      {preview && !drawing && (
         <div className={job && running(job) ? "preview scanning" : "preview"}>
           <img src={preview} alt="Ảnh đã chọn"
             onLoad={(e) => setSize([e.currentTarget.naturalWidth, e.currentTarget.naturalHeight])} />
