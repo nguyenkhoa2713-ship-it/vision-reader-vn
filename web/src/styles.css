@@ -99,6 +99,8 @@ input[type=file]::file-selector-button { font:inherit; font-weight:500; margin-r
   .filters { grid-template-columns:repeat(2,minmax(0,1fr)); }
   header span { display:none; }
   header button { margin-left:auto; }
+  .filters label:has([type=date]) { grid-column:1 / -1; }
+  .upload fieldset { display:grid; }
 }
 
 html, body { overflow-x:clip; }
