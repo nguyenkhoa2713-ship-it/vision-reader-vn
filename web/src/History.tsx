@@ -33,7 +33,12 @@ export function History() {
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const entries = [...new FormData(event.currentTarget)].filter(([, value]) => value) as [string, string][];
-    setFilter(Object.fromEntries(entries));
+    const next = Object.fromEntries(entries);
+    if (next.date_from && next.date_to && next.date_from > next.date_to) {
+      setError("\"Từ ngày\" đang sau \"Đến ngày\". Hãy chọn lại.");
+      return;
+    }
+    setFilter(next);
     setPage(1);
   }
 
