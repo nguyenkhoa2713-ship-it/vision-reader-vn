@@ -1,0 +1,10 @@
+{
+  "task": "digit",
+  "version": "20261230-0430",
+  "path": "digit_cnn_v2.pt",
+  "metric": {
+    "val_accuracy": 0.9947,
+    "test_accuracy": 0.9951
+  },
+  "threshold": 0.9
+}

@@ -10,6 +10,7 @@ from app.core.errors import AppError
 from app.core.redis import get_redis
 from app.modules.files.validation import PDF, inspect_file
 from app.modules.jobs.images import prepare
+from app.modules.jobs.schemas import DIGIT_LOW_CONFIDENCE
 from app.modules.jobs.service import ERROR_MESSAGES
 from app.modules.jobs.types import ModelError
 
@@ -46,4 +47,4 @@ def try_digit(request: Request, file: UploadFile, redis: Redis = Depends(get_red
         status = 503 if exc.code == "MODEL_NOT_AVAILABLE" else 400
         raise AppError(status, exc.code, ERROR_MESSAGES[exc.code])
     best = max(range(10), key=probabilities.__getitem__)
-    return DigitOut(digit=best, probabilities=probabilities, low_confidence=probabilities[best] < 0.6)
+    return DigitOut(digit=best, probabilities=probabilities, low_confidence=probabilities[best] < DIGIT_LOW_CONFIDENCE)

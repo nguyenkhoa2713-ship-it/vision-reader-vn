@@ -12,8 +12,9 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import Correction, Job, ParkingConfig, ParkingSession, Result
+from app.core.models import Job, ParkingConfig, ParkingSession, Result
 from app.modules.auth.deps import require_admin
+from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.schemas import LOW_CONFIDENCE
 
 router = APIRouter(prefix="/parking", tags=["parking"], dependencies=[Depends(require_admin)])
@@ -54,13 +55,11 @@ def plate_of(db: Session, data: GateIn) -> str:
                        .where(Result.id == data.result_id, Job.type == "plate"))
     if result is None:
         raise AppError(404, "RESULT_NOT_FOUND", "Không tìm thấy kết quả đọc biển")
-    fix = db.scalar(select(Correction).where(
-        Correction.result_id == result.id, Correction.review_status != "rejected"
-    ).order_by(Correction.id.desc()).limit(1))
+    fix = latest_corrections(db, result.job_id).get(result.id)
     if fix is None and (result.confidence or 0) < LOW_CONFIDENCE:
         raise AppError(409, "LOW_CONFIDENCE", "Biển đọc chưa chắc, hãy sửa kết quả hoặc gõ biển")
     try:
-        return PlateIn(plate=fix.content if fix else result.content).plate
+        return PlateIn(plate=result.content if fix is None else fix).plate
     except ValueError:
         raise AppError(400, "INVALID_PLATE", "Biển số không hợp lệ")
 
