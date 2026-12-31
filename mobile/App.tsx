@@ -3,9 +3,10 @@ import { ActivityIndicator, Image, KeyboardAvoidingView, Pressable, ScrollView, 
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
-import { login, logout, request, restore } from "./api";
+import { downloadImage, login, logout, request, restore } from "./api";
 
 type Gate = { id: number; plate: string; fee: number | null; time_in: string | null };
+type Parked = { id: number; plate: string; time_in: string; photos: string[] };
 type Read = { items: { plate: string; confidence: number | null }[] };
 
 const upload = (uri: string) => {
@@ -45,6 +46,31 @@ export default function App() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => { restore().then(s => { setServer(s.server); setSignedIn(s.signedIn); }); }, []);
+
+  // undefined: chưa biết; null: biển này không có trong bãi
+  const [parked, setParked] = useState<Parked | null>();
+  useEffect(() => {
+    setParked(undefined);
+    if (!signedIn || plate.trim().length < 7) return;
+    let stale = false;
+    const timer = setTimeout(() => {
+      request<Parked[]>(`/parking/sessions?state=open&plate=${encodeURIComponent(plate)}`)
+        .then(rows => { if (!stale) setParked(rows[0] ?? null); }, () => {});
+    }, 400);
+    return () => { stale = true; clearTimeout(timer); };
+  }, [plate, signedIn]);
+
+  const [entry, setEntry] = useState<{ uri?: string; error?: string }>({});
+  const entryId = parked?.photos.includes("in") ? parked.id : undefined;
+  useEffect(() => {
+    setEntry({});
+    if (!entryId) return;
+    let stale = false;
+    downloadImage(`/parking/sessions/${entryId}/photo/in`, `vao-${entryId}.jpg`).then(
+      uri => { if (!stale) setEntry({ uri }); },
+      (e: Error) => { if (!stale) setEntry({ error: e.message }); });
+    return () => { stale = true; };
+  }, [entryId]);
 
   async function run(work: () => Promise<Note>) {
     setBusy(true); setNote(null);
@@ -116,14 +142,22 @@ export default function App() {
             {[styles.tl, styles.tr, styles.bl, styles.br].map((corner, i) => <View key={i} style={[styles.corner, corner]} />)}
           </Pressable>
           {!!photo && <Text style={styles.hint}>Chạm vào ảnh để chụp lại</Text>}
-          <TextInput style={styles.plate} accessibilityLabel="Biển số xe" placeholder="30A12345" placeholderTextColor="#b6bdca"
+          <TextInput style={[styles.plate, !plate && styles.plateEmpty]} accessibilityLabel="Biển số xe" placeholder="Nhập biển số" placeholderTextColor="#7b859b"
             autoCapitalize="characters" autoCorrect={false} maxLength={12} value={plate} onChangeText={t => setPlate(t.toUpperCase())} />
           {banner}
+          {parked === null && <Text style={styles.hint}>Biển này chưa có trong bãi</Text>}
+          {parked && <View style={styles.parked}>
+            <Text style={styles.label}>Đang trong bãi, vào lúc {new Date(parked.time_in).toLocaleString("vi-VN")}</Text>
+            {parked.photos.includes("in")
+              ? entry.uri ? <Image source={{ uri: entry.uri }} style={styles.entryPhoto} resizeMode="contain" accessibilityLabel="Ảnh lúc vào" />
+                : <Text style={styles.hint}>{entry.error ? `Không tải được ảnh: ${entry.error}` : "Đang tải ảnh…"}</Text>
+              : <Text style={styles.hint}>Không có ảnh lúc vào</Text>}
+          </View>}
         </>}
       </ScrollView>
       <View style={styles.actions}>
         {!signedIn ? <Button title="Đăng nhập" onPress={signIn} disabled={busy || !server || !email || !password} /> : <>
-          <Button title="Xe vào" onPress={() => gate("entry")} disabled={busy || !plate.trim()} />
+          <Button title="Xe vào" onPress={() => gate("entry")} disabled={busy || !plate.trim() || !!parked} />
           <Button title="Xe ra" dark onPress={() => gate("exit")} disabled={busy || !plate.trim()} />
         </>}
       </View>
@@ -151,6 +185,9 @@ const styles = StyleSheet.create({
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4 },
   hint: { textAlign: "center", color: "#56617a" },
   plate: { backgroundColor: "#fff", borderWidth: 3, borderColor: "#111827", borderRadius: 10, paddingVertical: 10, fontSize: 36, fontWeight: "800", letterSpacing: 2, textAlign: "center", color: "#111827" },
+  plateEmpty: { fontSize: 20, fontWeight: "500", letterSpacing: 0, paddingVertical: 22 },
+  parked: { backgroundColor: "#fff", borderRadius: 10, padding: 12, gap: 10 },
+  entryPhoto: { aspectRatio: 4 / 3, backgroundColor: "#d5dae2", borderRadius: 8 },
   note: { borderRadius: 10, padding: 14 },
   ok: { backgroundColor: "#dcf3e3" },
   warn: { backgroundColor: "#fdf0c8" },

@@ -210,11 +210,14 @@ def leave(data: GateIn, db: Session = Depends(get_db)):
 
 @router.get("/sessions", response_model=list[SessionOut])
 def sessions(state: Literal["open", "closed", "unmatched"] = "open",
-             page: int = Query(1, ge=1, le=100_000), db: Session = Depends(get_db)):
+             page: int = Query(1, ge=1, le=100_000), plate: str | None = Query(None, max_length=20),
+             db: Session = Depends(get_db)):
     s = ParkingSession
     where = {"open": [s.time_out.is_(None)],
              "closed": [s.time_in.is_not(None), s.time_out.is_not(None)],
              "unmatched": [s.time_in.is_(None)]}[state]
+    if plate:  # tìm đúng một biển, ví dụ để xem ảnh lúc vào trước khi cho xe ra
+        where.append(s.plate == re.sub(r"[^A-Z0-9]", "", plate.upper()))
     photos.purge()
     return db.scalars(select(s).where(*where).order_by(s.id.desc()).limit(20).offset((page - 1) * 20)).all()
 

@@ -83,3 +83,12 @@ def test_ghep_va_xoa_luot_le(auth_client):
     put(auth_client, admin, other["id"], "out")
     auth_client.delete(f"/parking/sessions/{other['id']}", headers=admin)
     assert not photos.photo_path(other["id"], "out").exists()
+
+
+def test_tim_xe_dang_gui_theo_bien(auth_client):
+    admin = make_admin(auth_client)
+    row = gate(auth_client, admin, "entry")
+    gate(auth_client, admin, "entry", "30A99999")
+    found = auth_client.get("/parking/sessions?plate=30a-123.45", headers=admin).json()
+    assert [item["id"] for item in found] == [row["id"]]
+    assert auth_client.get("/parking/sessions?plate=51F00000", headers=admin).json() == []

@@ -1,3 +1,4 @@
+import { File, Paths } from "expo-file-system";
 import * as Store from "expo-secure-store";
 
 let base = "";
@@ -40,6 +41,17 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response = await send(path, init);
   if (response.status === 401 && (await refresh())) response = await send(path, init);
   return read<T>(response);
+}
+
+/** Ảnh cần đăng nhập: tải về bộ nhớ đệm rồi trả đường dẫn tệp cho <Image>. */
+export async function downloadImage(path: string, name: string) {
+  let response = await send(path);
+  if (response.status === 401 && (await refresh())) response = await send(path);
+  if (!response.ok) await read(response);
+  const file = new File(Paths.cache, name);
+  file.create({ overwrite: true });
+  file.write(new Uint8Array(await response.arrayBuffer()));
+  return file.uri;
 }
 
 export async function login(server: string, email: string, password: string) {
