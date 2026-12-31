@@ -1,5 +1,14 @@
 import { File, Paths, UploadType } from "expo-file-system";
-import * as Store from "expo-secure-store";
+import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
+
+const web = Platform.OS === "web";
+// Web chỉ dùng để test: lưu phiên trong localStorage
+const Store = web ? {
+  getItemAsync: async (k: string) => localStorage.getItem(k),
+  setItemAsync: async (k: string, v: string) => localStorage.setItem(k, v),
+  deleteItemAsync: async (k: string) => localStorage.removeItem(k),
+} : SecureStore;
 
 let base = "";
 let access = "";
@@ -45,6 +54,12 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 /** Gửi tệp bằng bộ tải lên của hệ điều hành, không nạp cả tệp vào bộ nhớ JavaScript. */
 export async function uploadFile(uri: string) {
+  if (web) {
+    const blob = await (await fetch(uri)).blob();
+    const form = new FormData();
+    form.append("file", blob, `upload.${blob.type.split("/")[1] || "jpg"}`);
+    return request<{ id: number }>("/files", { method: "POST", body: form });
+  }
   const post = () => new File(uri).upload(`${base}/files`, {
     uploadType: UploadType.MULTIPART,
     fieldName: "file",
@@ -60,6 +75,7 @@ export async function downloadImage(path: string, name: string) {
   let response = await send(path);
   if (response.status === 401 && (await refresh())) response = await send(path);
   if (!response.ok) await read(response);
+  if (web) return URL.createObjectURL(await response.blob());
   const file = new File(Paths.cache, name);
   file.create({ overwrite: true });
   file.write(new Uint8Array(await response.arrayBuffer()));

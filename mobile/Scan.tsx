@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Share, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { request, uploadFile } from "./api";
+import * as Sharing from "expo-sharing";
+import { downloadImage, request, uploadFile } from "./api";
 
 const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in tiếng Anh", hand: "Chữ viết tay (thử nghiệm)", digit: "Chữ số viết tay" };
 type Type = keyof typeof TYPES;
 type Result = { id: number; page: number; content: string; low_confidence: boolean; corrected_content: string | null };
 type Job = { id: number; type: string; status: string; error_message: string | null; note: string | null; results: Result[] };
 type Item = { id: number; file_name: string; type: string; status: string; preview: string; created_at: string };
-type Output = { key: string; name: string; text: string; unsure: boolean; jobId?: number };
+type Output = { key: string; name: string; text: string; unsure: boolean; jobId?: number; done?: { id: number; results: Result[] } };
 
 const DOCS = { invoice: "Hóa đơn", receipt: "Phiếu thu", vehicle_registration: "Đăng ký xe", cccd: "Căn cước" };
 type Doc = keyof typeof DOCS;
@@ -28,6 +29,7 @@ const output = (job: Job, name: string): Output => ({
     ? job.results.map(r => r.corrected_content ?? r.content).join("\n") || "Không đọc được chữ nào."
     : job.error_message ?? "Công việc chưa xong, hãy xem lại trong Lịch sử.",
   jobId: job.status === "done" && job.type !== "digit" && job.results.length ? job.id : undefined,
+  done: job.status === "done" && job.results.length ? { id: job.id, results: job.results } : undefined,
   unsure: job.results.some(r => r.low_confidence && r.corrected_content === null),
 });
 
@@ -67,13 +69,64 @@ function Extract({ jobId }: { jobId: number }) {
   </>;
 }
 
+const current = (r: Result) => r.corrected_content ?? r.content;
+
 function Card({ item }: { item: Output }) {
+  const [results, setResults] = useState(item.done?.results ?? []);
+  const [draft, setDraft] = useState<string[]>();
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const text = item.done ? results.map(current).join("\n") : item.text;
+  const unsure = item.done ? results.some(r => r.low_confidence && r.corrected_content === null) : item.unsure;
+
+  async function run(work: () => Promise<string>) {
+    if (busy) return;
+    setBusy(true); setStatus("Đang xử lý…");
+    try { setStatus(await work()); }
+    catch (e) { setStatus((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const save = () => run(async () => {
+    if (!draft) return "";
+    if (draft.some(t => !t.trim())) throw new Error("Không được để trống nội dung.");
+    const next = [...results];
+    for (const [i, r] of results.entries()) {
+      if (draft[i] === current(r)) continue;
+      await request(`/results/${r.id}/corrections`, { method: "POST", body: JSON.stringify({ content: draft[i] }) });
+      next[i] = { ...r, corrected_content: draft[i] };
+      setResults([...next]);
+    }
+    setDraft(undefined);
+    return "Đã lưu bản sửa.";
+  });
+
+  const save_as = (format: "docx" | "xlsx") => run(async () => {
+    const name = `ket-qua-${item.done!.id}.${format}`;
+    const uri = await downloadImage(`/jobs/${item.done!.id}/export?format=${format}`, name);
+    if (Platform.OS === "web") {
+      const link = document.createElement("a");
+      link.href = uri; link.download = name; link.click();
+    } else await Sharing.shareAsync(uri);
+    return "Đã tạo tệp.";
+  });
+
   return <View style={s.card}>
     <Text style={s.small}>{item.name}</Text>
-    <Text style={s.text} selectable>{item.text}</Text>
-    {item.unsure && <Text style={s.warn}>Có chỗ đọc chưa chắc, hãy so lại với ảnh.</Text>}
-    <Chip title="Chia sẻ hoặc sao chép" onPress={() => Share.share({ message: item.text })} />
-    {item.jobId !== undefined && <Extract jobId={item.jobId} />}
+    {draft ? draft.map((value, i) => <TextInput key={results[i].id} style={[s.text, s.input]} multiline value={value}
+        accessibilityLabel={`Nội dung phần ${i + 1}`} onChangeText={t => setDraft(draft.map((old, j) => j === i ? t : old))} />)
+      : <Text style={s.text} selectable>{text}</Text>}
+    {unsure && <Text style={s.warn}>Có chỗ đọc chưa chắc, hãy so lại với ảnh.</Text>}
+    <View style={s.chips}>
+      {draft ? <><Chip title="Lưu" on onPress={save} /><Chip title="Hủy" onPress={() => !busy && setDraft(undefined)} /></> : <>
+        {item.done && <Chip title="Sửa" onPress={() => { setStatus(""); setDraft(results.map(current)); }} />}
+        {item.done && <Chip title="Xuất Word" onPress={() => save_as("docx")} />}
+        {item.done && <Chip title="Xuất Excel" onPress={() => save_as("xlsx")} />}
+        <Chip title="Chia sẻ hoặc sao chép" onPress={() => Share.share({ message: text })} />
+      </>}
+    </View>
+    {!!status && <Text style={s.small}>{status}</Text>}
+    {!draft && item.jobId !== undefined && <Extract key={text} jobId={item.jobId} />}
   </View>;
 }
 
@@ -178,4 +231,5 @@ const s = StyleSheet.create({
   text: { fontSize: 16, lineHeight: 24, color: "#13203c" },
   small: { fontSize: 13, color: "#56617a" },
   warn: { fontSize: 14, color: "#7a5200" },
+  input: { borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 10, minHeight: 240, textAlignVertical: "top" },
 });
