@@ -1,6 +1,6 @@
 # App Android (Expo SDK 58)
 
-Đăng nhập, chụp biển số, ghi xe vào / ra. Cần tài khoản admin.
+Đăng nhập, ghi xe vào / ra (cần tài khoản admin), quét chữ từ ảnh hoặc PDF, xem lịch sử.
 
 1. Backend: `cd backend && docker compose up -d`
 2. Mở tunnel (cửa sổ riêng): `cloudflared tunnel --url http://localhost:8000`

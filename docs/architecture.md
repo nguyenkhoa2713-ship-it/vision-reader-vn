@@ -1,7 +1,7 @@
 # Kiến trúc hệ thống
 
 ```text
-React Web / Flutter (định hướng)
+React Web / React Native (Expo)
           |
           v
        FastAPI -------------- PostgreSQL

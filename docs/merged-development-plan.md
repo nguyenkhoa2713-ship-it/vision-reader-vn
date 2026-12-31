@@ -30,11 +30,11 @@
 
 Các nội dung sau có trong đề xuất PDF nhưng không có đủ mã triển khai/khóa truy cập/dữ liệu để bật an toàn trong gói này. Chúng được giữ trong kế hoạch, không đánh dấu là đã hoàn thành:
 
-1. Bãi xe nâng cao: whitelist/blacklist, vé tháng, tính phí qua đêm/bậc thang/trần ngày, ảnh chứng cứ vào-ra, camera RTSP/IP và tracking nhiều khung hình.
+1. Bãi xe nâng cao: whitelist, tính phí bậc thang, camera RTSP/IP. (Đã làm: danh sách chặn, vé tháng, phụ thu qua đêm, mức trần, ảnh vào-ra.)
 2. Tích hợp bên ngoài: API Key theo scope, Webhook HMAC, email/Telegram, retry/backoff và bảo vệ SSRF.
 3. Model Registry đầy đủ: đăng ký model, checksum, metrics CER/WER/latency, activate/rollback và giám sát hàng đợi Celery.
 4. Active Learning: xuất ảnh + nhãn từ bản sửa được duyệt, benchmark và fine-tune model biển số/chữ viết tay.
-5. Mobile Flutter, camera cầm tay, notebooks phân tích lỗi và triển khai production Nginx/HTTPS/backup.
+5. Bổ sung chức năng còn thiếu cho app React Native (Expo), camera cầm tay và notebooks phân tích lỗi.
 
 ## 4. Cấu trúc tệp chính sau tích hợp
 
@@ -57,7 +57,7 @@ docs/
   architecture.md
   deployment.md
   training-guide.md
-mobile/                               # giữ chỗ cho ứng dụng Flutter
+mobile/                               # ứng dụng Android, React Native (Expo)
 notebooks/                            # giữ chỗ cho thực nghiệm
 ```
 
@@ -67,4 +67,4 @@ notebooks/                            # giữ chỗ cho thực nghiệm
 - **Đợt B:** triển khai whitelist/blacklist, pricing nâng cao, evidence và quản lý camera.
 - **Đợt C:** tích hợp API Key/Webhook/notification với kiểm thử bảo mật.
 - **Đợt D:** hoàn thiện Model Registry, dataset export, benchmark và quy trình train/rollback.
-- **Đợt E:** mobile, Nginx/HTTPS, sao lưu và phục hồi production.
+- **Đợt E:** bổ sung chức năng cho app mobile.

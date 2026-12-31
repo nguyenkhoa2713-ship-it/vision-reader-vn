@@ -2,7 +2,7 @@
 
 Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra văn bản và dữ liệu dùng được ngay (chữ số, chữ in, chữ viết tay, biển số xe, tài liệu).
 
-> Trạng thái: web và backend đã chạy được các chức năng: nhận dạng chữ in, chữ viết tay (thử nghiệm), chữ số, biển số (ảnh, video), trích xuất giấy tờ, lịch sử, xuất tệp, bãi xe và quản trị. Chưa làm: mobile, hỏi đáp tài liệu, triển khai lên máy chủ. Mục 1 bên dưới là mục tiêu của cả dự án. Cách chạy: xem [mục Chạy nhanh](#chạy-nhanh).
+> Trạng thái: web và backend đã chạy được các chức năng: nhận dạng chữ in, chữ viết tay (thử nghiệm), chữ số, biển số (ảnh, video), trích xuất giấy tờ, lịch sử, xuất tệp, bãi xe và quản trị. App Android (Expo) đã có bãi xe, quét chữ và lịch sử. Chưa làm: hỏi đáp tài liệu; app chưa đủ chức năng như web. Mục 1 bên dưới là mục tiêu của cả dự án. Cách chạy: xem [mục Chạy nhanh](#chạy-nhanh).
 
 ## 1. Chức năng
 
@@ -59,7 +59,7 @@ Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra v
 ## 4. Kiến trúc
 
 ```
-Web (React) / Mobile (Flutter)
+Web (React) / Mobile (React Native, Expo)
         |
      FastAPI  ---- PostgreSQL
         |
@@ -89,7 +89,7 @@ Tổng khoảng 9–11 tháng nếu làm một mình. Mỗi giai đoạn phải 
 ```
 backend/    API, worker
 web/        React
-mobile/     Flutter
+mobile/     React Native (Expo)
 models/     mã train và đánh giá
 notebooks/  phân tích dữ liệu
 docs/       use case, thiết kế CSDL
@@ -127,6 +127,10 @@ npm run dev
 ```
 
 Mặc định web gọi `http://localhost:8000`. Nếu khác, chỉnh `VITE_API_URL` trong `web/.env`.
+
+### App Android
+
+Xem [mobile/README.md](mobile/README.md).
 
 ### Tài liệu
 
