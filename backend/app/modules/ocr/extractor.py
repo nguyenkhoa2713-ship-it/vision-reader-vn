@@ -39,7 +39,8 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:SO HOA DON|SO HD|INVOICE NO\.?|KY HIEU HOA DON)\s*[:#-]?\s*([A-Z0-9][A-Z0-9./-]{1,24})"
             ], raw, plain),
             "issue_date": _find([
-                r"(?:NGAY LAP|NGAY PHAT HANH|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
+                r"(?:NGAY LAP|NGAY PHAT HANH|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
+                r"\bNGAY\b\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
             ], raw, plain),
             "tax_code": _find([
                 r"(?:MA SO THUE|MST|TAX CODE)\s*[:#-]?\s*([0-9]{10,13}(?:-[0-9]{3})?)"
@@ -48,7 +49,8 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:DON VI BAN HANG|TEN DON VI|NGUOI BAN|SELLER)\s*[:#-]?\s*([^\n]{2,100})"
             ], raw, plain),
             "total_amount": _find([
-                r"(?:TONG CONG(?: TIEN THANH TOAN)?|TONG TIEN THANH TOAN|TONG THANH TOAN|THANH TIEN|GRAND TOTAL)\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)"
+                r"(?:TONG CONG(?: TIEN THANH TOAN)?|TONG TIEN THANH TOAN|TONG THANH TOAN|THANH TIEN|GRAND TOTAL)\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)",
+                r"TONG TIEN\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)"
             ], raw, plain),
             "vat": _find([
                 r"(?:TIEN THUE GTGT|THUE GTGT|VAT)\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)"

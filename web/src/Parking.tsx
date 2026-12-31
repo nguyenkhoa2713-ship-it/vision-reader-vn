@@ -3,7 +3,7 @@ import { request } from "./api.ts";
 
 type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null };
 type Dashboard = { open_count: number; unmatched_count: number; entries_today: number; exits_today: number; revenue_today: number; capacity: number | null; capacity_note: string };
-type GateResult = { id: number; plate: string; fee: number | null };
+type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null };
 
 export function Parking() {
   const [state, setState] = useState<"open" | "closed" | "unmatched">("open");
@@ -28,7 +28,7 @@ export function Parking() {
     setBusy(true); setError(""); setMessage("");
     try {
       const result = await request<GateResult>(`/parking/${action}`, { method: "POST", body: JSON.stringify({ plate }) });
-      setMessage(action === "entry" ? `Đã ghi nhận xe ${result.plate} vào bãi.` : `Đã ghi nhận xe ${result.plate} ra bãi. Phí: ${(result.fee ?? 0).toLocaleString("vi-VN")} đ.`);
+      setMessage(action === "entry" ? `Đã ghi nhận xe ${result.plate} vào bãi.` : result.time_in ? `Đã ghi nhận xe ${result.plate} ra bãi. Phí: ${(result.fee ?? 0).toLocaleString("vi-VN")} đ.` : `Xe ${result.plate} không có lượt vào. Đã chuyển sang mục “Cần xử lý”, chưa tính phí.`);
       setPlate(""); await load();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
