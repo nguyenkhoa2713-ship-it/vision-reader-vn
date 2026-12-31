@@ -63,8 +63,8 @@ notebooks/                            # giữ chỗ cho thực nghiệm
 
 ## 5. Thứ tự triển khai đề xuất còn lại
 
-- **Đợt A:** hoàn thiện test API và UI cho phần đã tích hợp; chạy migration `0007`; kiểm tra build web.
+- **Đợt A (xong):** test API và giao diện cho phần đã tích hợp; migration `0007`; CI chạy test backend và build web.
 - **Đợt B:** triển khai whitelist/blacklist, pricing nâng cao, evidence và quản lý camera.
 - **Đợt C:** tích hợp API Key/Webhook/notification với kiểm thử bảo mật.
 - **Đợt D:** hoàn thiện Model Registry, dataset export, benchmark và quy trình train/rollback.
-- **Đợt E:** mobile, CI frontend, Nginx/HTTPS, sao lưu và phục hồi production.
+- **Đợt E:** mobile, Nginx/HTTPS, sao lưu và phục hồi production.

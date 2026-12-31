@@ -2,7 +2,7 @@
 
 Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra văn bản và dữ liệu dùng được ngay (chữ số, chữ in, chữ viết tay, biển số xe, tài liệu).
 
-> Trạng thái: đang làm backend (xong khung, cơ sở dữ liệu, đăng nhập). Cách chạy: xem [backend/README.md](backend/README.md).
+> Trạng thái: web và backend đã chạy được các chức năng: nhận dạng chữ in, chữ viết tay (thử nghiệm), chữ số, biển số (ảnh, video), trích xuất giấy tờ, lịch sử, xuất tệp, bãi xe và quản trị. Chưa làm: mobile, hỏi đáp tài liệu, triển khai lên máy chủ. Mục 1 bên dưới là mục tiêu của cả dự án. Cách chạy: xem [mục Chạy nhanh](#chạy-nhanh).
 
 ## 1. Chức năng
 
