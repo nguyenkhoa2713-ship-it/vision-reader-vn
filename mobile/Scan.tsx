@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Share, Platform, StyleSheet, 
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
+import { Reader } from "./Reader";
 import { downloadImage, request, uploadFile } from "./api";
 
 const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in tiếng Anh", hand: "Chữ viết tay (thử nghiệm)", digit: "Chữ số viết tay" };
@@ -126,6 +127,7 @@ function Card({ item }: { item: Output }) {
       </>}
     </View>
     {!!status && <Text style={s.small}>{status}</Text>}
+    {!draft && !!text && <Reader key={`doc-${text}`} text={text} />}
     {!draft && item.jobId !== undefined && <Extract key={text} jobId={item.jobId} />}
   </View>;
 }
