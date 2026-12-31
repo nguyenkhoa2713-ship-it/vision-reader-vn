@@ -6,6 +6,7 @@ import { File } from "expo-file-system";
 import { downloadImage, login, logout, request, restore } from "./api";
 import { History } from "./History";
 import { Scan } from "./Scan";
+import { Settings } from "./Settings";
 
 type Gate = { id: number; plate: string; fee: number | null; time_in: string | null };
 type Parked = { id: number; plate: string; time_in: string; photos: string[] };
@@ -44,7 +45,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [plate, setPlate] = useState("");
   const [photo, setPhoto] = useState("");
-  const [tab, setTab] = useState<"gate" | "scan" | "history">("gate");
+  const [tab, setTab] = useState<"gate" | "scan" | "history" | "settings">("gate");
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
 
@@ -129,11 +130,12 @@ export default function App() {
     <StatusBar barStyle="dark-content" />
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <View style={styles.header}>
-        <Text style={styles.title}>{!signedIn ? "Vision Reader" : tab === "gate" ? "Cổng bãi xe" : tab === "scan" ? "Quét chữ" : "Lịch sử"}</Text>
+        <Text style={styles.title}>{!signedIn ? "Vision Reader" : tab === "gate" ? "Cổng bãi xe" : tab === "scan" ? "Quét chữ" : tab === "history" ? "Lịch sử" : "Cài đặt"}</Text>
         {signedIn && <Pressable accessibilityRole="button" onPress={signOut} disabled={busy} hitSlop={12}><Text style={styles.link}>Đăng xuất</Text></Pressable>}
       </View>
       {signedIn && <View style={[styles.screen, tab !== "scan" && styles.hidden]}><Scan /></View>}
       {signedIn && tab === "history" && <History />}
+      {signedIn && tab === "settings" && <Settings />}
       <ScrollView style={signedIn && tab !== "gate" && styles.hidden} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {!signedIn ? <>
           <Field label="Địa chỉ máy chủ" placeholder="https://….trycloudflare.com" keyboardType="url" value={server} onChangeText={setServer} />
@@ -167,7 +169,7 @@ export default function App() {
         </>}
       </View>
       {signedIn && <View style={styles.tabs}>
-        {([["gate", "Bãi xe"], ["scan", "Quét chữ"], ["history", "Lịch sử"]] as const).map(([key, label]) =>
+        {([["gate", "Bãi xe"], ["scan", "Quét chữ"], ["history", "Lịch sử"], ["settings", "Cài đặt"]] as const).map(([key, label]) =>
           <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} style={styles.tab} onPress={() => setTab(key)}>
             <Text style={[styles.tabText, tab === key && styles.tabOn]}>{label}</Text>
           </Pressable>)}
