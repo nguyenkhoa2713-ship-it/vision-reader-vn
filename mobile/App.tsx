@@ -4,7 +4,8 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { downloadImage, login, logout, request, restore } from "./api";
-import { History, Scan } from "./Scan";
+import { History } from "./History";
+import { Scan } from "./Scan";
 
 type Gate = { id: number; plate: string; fee: number | null; time_in: string | null };
 type Parked = { id: number; plate: string; time_in: string; photos: string[] };

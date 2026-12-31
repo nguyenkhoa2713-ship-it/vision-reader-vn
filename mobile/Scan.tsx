@@ -7,15 +7,27 @@ import { request, uploadFile } from "./api";
 const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in tiếng Anh", hand: "Chữ viết tay (thử nghiệm)", digit: "Chữ số viết tay" };
 type Type = keyof typeof TYPES;
 type Result = { id: number; page: number; content: string; low_confidence: boolean; corrected_content: string | null };
-type Job = { id: number; status: string; error_message: string | null; note: string | null; results: Result[] };
+type Job = { id: number; type: string; status: string; error_message: string | null; note: string | null; results: Result[] };
 type Item = { id: number; file_name: string; type: string; status: string; preview: string; created_at: string };
-type Output = { key: string; name: string; text: string; unsure: boolean };
+type Output = { key: string; name: string; text: string; unsure: boolean; jobId?: number };
+
+const DOCS = { invoice: "Hóa đơn", receipt: "Phiếu thu", vehicle_registration: "Đăng ký xe", cccd: "Căn cước" };
+type Doc = keyof typeof DOCS;
+type Extracted = { fields: Record<string, string | null>; found_fields: number; total_fields: number };
+const FIELDS: Record<string, string> = {
+  invoice_number: "Số hóa đơn", receipt_number: "Số phiếu", issue_date: "Ngày lập", tax_code: "Mã số thuế",
+  seller: "Đơn vị bán", total_amount: "Tổng tiền", vat: "Thuế GTGT", payer: "Người nộp", reason: "Lý do nộp",
+  amount: "Số tiền", plate: "Biển số", owner: "Chủ xe", chassis_number: "Số khung", engine_number: "Số máy",
+  brand: "Nhãn hiệu", id_number: "Số căn cước", full_name: "Họ tên", birth_date: "Ngày sinh",
+  gender: "Giới tính", hometown: "Quê quán", residence: "Nơi thường trú",
+};
 
 const output = (job: Job, name: string): Output => ({
   key: `${job.id}`, name,
   text: job.status === "done"
     ? job.results.map(r => r.corrected_content ?? r.content).join("\n") || "Không đọc được chữ nào."
     : job.error_message ?? "Công việc chưa xong, hãy xem lại trong Lịch sử.",
+  jobId: job.status === "done" && job.type !== "digit" && job.results.length ? job.id : undefined,
   unsure: job.results.some(r => r.low_confidence && r.corrected_content === null),
 });
 
@@ -25,12 +37,43 @@ function Chip({ title, onPress, on }: { title: string; onPress: () => void; on?:
   </Pressable>;
 }
 
+function Extract({ jobId }: { jobId: number }) {
+  const [doc, setDoc] = useState<Doc>();
+  const [data, setData] = useState<Extracted>();
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function run(next: Doc) {
+    if (busy) return;
+    setBusy(true); setDoc(next); setData(undefined); setStatus("Đang trích xuất…");
+    try {
+      setData(await request<Extracted>("/ocr/extract", { method: "POST", body: JSON.stringify({ job_id: jobId, doc_type: next }) }));
+      setStatus("");
+    } catch (e) { setStatus((e as Error).message); }
+    finally { setBusy(false); }
+  }
+
+  const lines = data ? Object.entries(data.fields).map(([key, value]) => `${FIELDS[key] ?? key}: ${value ?? "(không tìm thấy)"}`) : [];
+  return <>
+    <Text style={s.small}>Trích xuất thông tin theo loại giấy tờ</Text>
+    <View style={s.chips}>{(Object.keys(DOCS) as Doc[]).map(key => <Chip key={key} title={DOCS[key]} on={doc === key} onPress={() => run(key)} />)}</View>
+    {!!status && <Text style={s.text}>{status}</Text>}
+    {data && <>
+      <Text style={s.small}>Tìm được {data.found_fields}/{data.total_fields} trường</Text>
+      <Text style={s.text} selectable>{lines.join("\n")}</Text>
+      <Text style={s.warn}>Kết quả chỉ là gợi ý, hãy so lại với giấy tờ.</Text>
+      <Chip title="Chia sẻ thông tin" onPress={() => Share.share({ message: lines.join("\n") })} />
+    </>}
+  </>;
+}
+
 function Card({ item }: { item: Output }) {
   return <View style={s.card}>
     <Text style={s.small}>{item.name}</Text>
     <Text style={s.text} selectable>{item.text}</Text>
     {item.unsure && <Text style={s.warn}>Có chỗ đọc chưa chắc, hãy so lại với ảnh.</Text>}
     <Chip title="Chia sẻ hoặc sao chép" onPress={() => Share.share({ message: item.text })} />
+    {item.jobId !== undefined && <Extract jobId={item.jobId} />}
   </View>;
 }
 
@@ -114,7 +157,7 @@ export function History() {
 
   return <ScrollView contentContainerStyle={s.body}>
     {!!status && <Text style={s.text}>{status}</Text>}
-    {open ? <><Chip title="Quay lại danh sách" onPress={() => setOpen(undefined)} /><Card item={open} /></> : <>
+    {open ? <><Chip title="Quay lại danh sách" onPress={() => setOpen(undefined)} /><Card key={open.key} item={open} /></> : <>
       {items.map(item => <Pressable key={item.id} accessibilityRole="button" style={s.card} onPress={() => show(item)}>
         <Text style={s.text} numberOfLines={2}>{item.preview || item.file_name}</Text>
         <Text style={s.small}>{new Date(item.created_at).toLocaleString("vi-VN")}</Text>
