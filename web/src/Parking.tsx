@@ -9,6 +9,7 @@ const fields: [keyof Config, string, number, number][] = [
   ["block_minutes", "Độ dài một lượt tính tiền (phút)", 1, 10080],
   ["price_per_block", "Giá mỗi lượt (đồng)", 0, 10000000],
 ];
+type Block = { plate: string; reason: string };
 type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null };
 
 export function Parking() {
@@ -59,6 +60,40 @@ export function Parking() {
     });
   }
 
+  const [blocks, setBlocks] = useState<Block[]>([]);
+  const [block, setBlock] = useState({ plate: "", reason: "" });
+  const loadBlocks = () => request<Block[]>("/parking/blocks").then(setBlocks);
+  useEffect(() => { loadBlocks().catch((e: Error) => setError(e.message)); }, []);
+  const removeBlock = (value: string) => run(async () => {
+    await request(`/parking/blocks/${value}`, { method: "DELETE" });
+    await loadBlocks();
+    return `Đã gỡ chặn biển ${value}.`;
+  });
+  function addBlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    run(async () => {
+      const added = await request<Block>("/parking/blocks", { method: "PUT", body: JSON.stringify(block) });
+      await loadBlocks();
+      setBlock({ plate: "", reason: "" });
+      return `Đã chặn biển ${added.plate}.`;
+    });
+  }
+
+  // đọc biển từ ảnh để điền sẵn; người trực vẫn phải tự bấm Xe vào / Xe ra
+  async function readPhoto(file: File) {
+    setPlate("");
+    await run(async () => {
+      const body = new FormData();
+      body.append("file", file);
+      const { items } = await request<{ items: { plate: string; confidence: number | null }[] }>("/plate/recognize", { method: "POST", body });
+      const best = items.filter(i => i.plate).sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0];
+      if (!best) throw new Error("Không đọc được biển số trong ảnh. Hãy chụp lại hoặc gõ tay.");
+      setPlate(best.plate.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+      const unsure = (best.confidence ?? 0) < 0.6 ? " Độ tin cậy thấp, cần kiểm tra kỹ." : items.length > 1 ? " Ảnh có nhiều biển, hãy kiểm tra đúng xe." : "";
+      return `Đọc được ${best.plate}. So lại với xe rồi bấm Xe vào hoặc Xe ra.${unsure}`;
+    });
+  }
+
   async function gate(action: "entry" | "exit") {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -80,6 +115,10 @@ export function Parking() {
     <small>{dashboard?.capacity_note ?? ""}</small>
     <div className="upload">
       <h2>Ghi nhận xe vào / ra</h2>
+      <label>Chụp hoặc chọn ảnh biển số
+        <input type="file" accept="image/jpeg,image/png" disabled={busy}
+          onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) readPhoto(file); }} />
+      </label>
       <label>Biển số xe<input value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} placeholder="Ví dụ: 30A12345" /></label>
       <div className="actions"><button disabled={busy || !plate.trim()} onClick={() => gate("entry")}>Xe vào</button>
         <button disabled={busy || !plate.trim()} onClick={() => gate("exit")}>Xe ra</button></div>
@@ -93,6 +132,17 @@ export function Parking() {
       </label>)}</div>
       <button disabled={busy}>Lưu giá</button>
     </form>}
+    <form className="upload" onSubmit={addBlock}>
+      <h2>Danh sách chặn</h2>
+      <div className="field-grid">
+        <label>Biển số cần chặn<input required value={block.plate} onChange={e => setBlock({ ...block, plate: e.target.value.toUpperCase() })} /></label>
+        <label>Lý do (không bắt buộc)<input maxLength={200} value={block.reason} onChange={e => setBlock({ ...block, reason: e.target.value })} /></label>
+      </div>
+      <button disabled={busy || !block.plate.trim()}>Chặn biển này</button>
+      <ul className="history">{blocks.map(b => <li key={b.plate}><div><strong>{b.plate}</strong><small>{b.reason || "Không ghi lý do"}</small></div>
+        <button type="button" className="link" disabled={busy} onClick={() => removeBlock(b.plate)}>Gỡ chặn</button></li>)}</ul>
+      {!blocks.length && <small>Chưa chặn biển nào.</small>}
+    </form>
     <div className="actions"><h2>Lịch sử lượt xe</h2><select value={state} onChange={e => setState(e.target.value as typeof state)}>
       <option value="open">Đang gửi</option><option value="closed">Đã ra</option><option value="unmatched">Cần xử lý</option>
     </select><button className="link" onClick={load}>Làm mới</button></div>

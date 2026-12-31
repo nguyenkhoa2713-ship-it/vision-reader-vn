@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import Job, ParkingConfig, ParkingSession, Result
+from app.core.models import Job, ParkingBlock, ParkingConfig, ParkingSession, Result
 from app.modules.auth.deps import require_admin
 from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.schemas import LOW_CONFIDENCE
@@ -70,6 +70,16 @@ class Config(BaseModel):
     price_per_block: int = Field(ge=0, le=10_000_000)
 
 
+class BlockIn(PlateIn):
+    reason: str = Field("", max_length=200)
+
+
+class BlockOut(BaseModel):
+    plate: str
+    reason: str
+    created_at: datetime
+
+
 class SessionOut(BaseModel):
     id: int
     plate: str
@@ -108,7 +118,12 @@ def already_in() -> AppError:
 
 @router.post("/entry", response_model=SessionOut, status_code=201)
 def entry(data: GateIn, db: Session = Depends(get_db)):
-    session = ParkingSession(plate=plate_of(db, data), time_in=datetime.now(timezone.utc),
+    plate = plate_of(db, data)
+    block = db.get(ParkingBlock, plate)
+    if block:
+        reason = f": {block.reason}" if block.reason else ""
+        raise AppError(403, "PLATE_BLOCKED", f"Biển {plate} đang bị chặn{reason}")
+    session = ParkingSession(plate=plate, time_in=datetime.now(timezone.utc),
                              result_in_id=data.result_id)
     db.add(session)
     try:
@@ -223,3 +238,27 @@ def set_config(data: Config, db: Session = Depends(get_db)):
     db.merge(ParkingConfig(id=1, **data.model_dump()))
     db.commit()
     return data
+
+
+@router.get("/blocks", response_model=list[BlockOut])
+def blocks(db: Session = Depends(get_db)):
+    return db.scalars(select(ParkingBlock).order_by(ParkingBlock.created_at.desc(), ParkingBlock.plate)).all()
+
+
+@router.put("/blocks", response_model=BlockOut)
+def add_block(data: BlockIn, db: Session = Depends(get_db)):
+    """Thêm biển vào danh sách chặn; biển đã có thì cập nhật lý do. Xe đang trong bãi vẫn ra được."""
+    block = db.merge(ParkingBlock(plate=data.plate, reason=data.reason.strip()))
+    db.commit()
+    db.refresh(block)
+    return block
+
+
+@router.delete("/blocks/{plate}", status_code=204)
+def remove_block(plate: str = Path(max_length=20), db: Session = Depends(get_db)):
+    block = db.get(ParkingBlock, plate)
+    if block is None:
+        raise AppError(404, "BLOCK_NOT_FOUND", "Biển này không có trong danh sách chặn")
+    db.delete(block)
+    db.commit()
+    return Response(status_code=204)

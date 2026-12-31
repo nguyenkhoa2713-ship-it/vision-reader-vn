@@ -145,6 +145,14 @@ class ParkingSession(Base):
         ForeignKey("results.id", ondelete="SET NULL", name="fk_parking_result_out"))
 
 
+class ParkingBlock(Base):
+    __tablename__ = "parking_blocks"
+
+    plate: Mapped[str] = mapped_column(String(20), primary_key=True)
+    reason: Mapped[str] = mapped_column(String(200))
+    created_at: Mapped[datetime] = created_at_column()
+
+
 class ParkingConfig(Base):
     __tablename__ = "parking_config"
 
