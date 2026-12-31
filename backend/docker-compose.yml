@@ -4,6 +4,8 @@ x-app: &app
     DATABASE_URL: postgresql+psycopg://app:app@db:5432/app
     REDIS_URL: redis://redis:6379/0
     MODEL_MODE: ${MODEL_MODE:-real}
+    OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+    OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
     JWT_SECRET: ${JWT_SECRET:?Hay dat JWT_SECRET trong file .env}
     ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
   volumes:

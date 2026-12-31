@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     model_mode: str = "real"  # "fake" để trả kết quả giả
     model_dir: str = "models"
     ocr_lang: str = "vie+eng"
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen3.5:4b"
 
 
 settings = Settings()

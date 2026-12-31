@@ -83,7 +83,7 @@ def test_every_route_is_known():
     """Thêm API mới thì phải bổ sung kiểm tra quyền rồi mới sửa danh sách này."""
     paths = set(app.openapi()["paths"])
     assert paths == {
-        "/health", "/auth/register", "/auth/login", "/auth/me", "/auth/change-password",
+        "/health", "/ai/ask", "/auth/register", "/auth/login", "/auth/me", "/auth/change-password",
         "/auth/logout", "/auth/refresh", "/files", "/files/{file_id}/content", "/jobs", "/jobs/{job_id}",
         "/jobs/{job_id}/cancel", "/jobs/{job_id}/retry", "/results", "/results/{job_id}",
         "/ocr/digit", "/jobs/{job_id}/export", "/results/{result_id}/corrections",

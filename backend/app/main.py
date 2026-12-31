@@ -10,6 +10,7 @@ from app.core.errors import error_response, register_error_handling
 from app.core.limits import LimitBodySize
 from app.core.redis import redis_client
 from app.modules.admin.router import router as admin_router
+from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.files.router import router as files_router
 from app.modules.jobs.router import router as jobs_router
@@ -33,7 +34,7 @@ app.add_middleware(  # thêm sau cùng để bọc ngoài, lỗi cũng có heade
 )
 
 for router in (auth_router, files_router, jobs_router, results_router, ocr_router, plate_router, admin_router,
-               parking_router):
+               parking_router, ai_router):
     app.include_router(router)
 
 

@@ -1,0 +1,72 @@
+import json
+
+from app.core.models import File, Job, Result, User
+from app.modules.ai import router as ai
+from tests.helpers import sign_in
+
+
+def make_done_job(client, content):
+    with client.make_session() as db:
+        user = db.query(User).filter_by(email="a@example.com").one()
+        file = File(user_id=user.id, path="x.png", original_name="x.png", type="image/png", size=1)
+        db.add(file)
+        db.flush()
+        job = Job(user_id=user.id, file_id=file.id, type="ocr", status="done")
+        db.add(job)
+        db.flush()
+        db.add(Result(job_id=job.id, page=1, content=content))
+        db.commit()
+        return job.id
+
+
+def test_ask_keeps_only_real_quote(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "TONG CONG:  90.000d")
+    reply = {"answer": "90.000 đồng", "quote": "tong cong: 90.000d"}
+    monkeypatch.setattr(ai, "chat", lambda prompt: json.dumps(reply))
+    body = {"job_id": job_id, "question": "Tổng bao nhiêu?"}
+    assert auth_client.post("/ai/ask", json=body, headers=headers).json()["quote"] == reply["quote"]
+    reply["quote"] = "đoạn bịa ra"
+    assert auth_client.post("/ai/ask", json=body, headers=headers).json()["quote"] == ""
+
+
+def test_ask_other_user_and_offline(auth_client, monkeypatch):
+    owner = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "abc")
+    other = sign_in(auth_client, "b@example.com")
+    assert auth_client.post("/ai/ask", json={"job_id": job_id}, headers=other).status_code == 404
+    monkeypatch.setattr(ai.settings, "ollama_url", "http://127.0.0.1:1")
+    response = auth_client.post("/ai/ask", json={"job_id": job_id}, headers=owner)
+    assert response.json()["code"] == "AI_OFFLINE"
+
+
+def test_tidy_joins_label_and_value():
+    assert ai.tidy("TONG CONG:\nOd\n\nThanh toan: tien mat") == "TONG CONG: 0đ\nThanh toan: tien mat"
+    assert ai.tidy("Ghi chu:\nKhach hang: Khoa") == "Ghi chu:\nKhach hang: Khoa"
+
+
+def test_ask_empty_answer_means_not_found(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "abc")
+    monkeypatch.setattr(ai, "chat", lambda prompt: json.dumps({"quote": "", "answer": ""}))
+    body = {"job_id": job_id, "question": "Ma so thue?"}
+    assert auth_client.post("/ai/ask", json=body, headers=headers).json()["answer"] == "Không thấy trong tài liệu"
+
+
+def test_receipt_summary_and_money_unit(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "TIEM A\nNgay: 30/12\nKhach hang: Khoa\nTONG CONG:\nOd\nHen gap lai!")
+    monkeypatch.setattr(ai, "chat", lambda prompt: json.dumps({"quote": "TONG CONG: 0đ", "answer": "0"}))
+    summary = auth_client.post("/ai/ask", json={"job_id": job_id}, headers=headers).json()["answer"]
+    assert summary == "TIEM A\nNgay: 30/12\nKhach hang: Khoa\nTONG CONG: 0đ"
+    body = {"job_id": job_id, "question": "Tong?"}
+    assert auth_client.post("/ai/ask", json=body, headers=headers).json()["answer"] == "0đ"
+
+
+def test_summary_keeps_items_and_flags_wrong_money():
+    text = ("TIEM A\nSDT: 0901\nNgay: 30/12\nKhach hang: Khoa\nCat Toc - Tran Van Thai\n1 x 90.000d\n90 .000d\n"
+            "Giam 100% -90 000d\nTam tinh: 90 .000d\nVoucher (SV385B) : ~80.000d\nTONG CONG:\nOd")
+    summary = ai.key_lines(ai.tidy(text))
+    assert "Cat Toc - Tran Van Thai\n1 x 90.000d\nGiam 100% -90 000d" in summary
+    assert "không khớp" in summary
+    assert "không khớp" not in ai.key_lines(ai.tidy(text.replace("~80.000d", "-90 .000d")))
