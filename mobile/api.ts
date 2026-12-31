@@ -1,4 +1,4 @@
-import { File, Paths } from "expo-file-system";
+import { File, Paths, UploadType } from "expo-file-system";
 import * as Store from "expo-secure-store";
 
 let base = "";
@@ -11,8 +11,8 @@ async function send(path: string, init: RequestInit = {}) {
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   try {
     return await fetch(base + path, { ...init, headers });
-  } catch {
-    throw new Error("Không kết nối được máy chủ. Kiểm tra backend và địa chỉ tunnel.");
+  } catch (e) {
+    throw new Error(`Không kết nối được máy chủ. Kiểm tra backend và địa chỉ tunnel. (${(e as Error).message})`);
   }
 }
 
@@ -41,6 +41,18 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
   let response = await send(path, init);
   if (response.status === 401 && (await refresh())) response = await send(path, init);
   return read<T>(response);
+}
+
+/** Gửi tệp bằng bộ tải lên của hệ điều hành, không nạp cả tệp vào bộ nhớ JavaScript. */
+export async function uploadFile(uri: string) {
+  const post = () => new File(uri).upload(`${base}/files`, {
+    uploadType: UploadType.MULTIPART,
+    fieldName: "file",
+    headers: { Authorization: `Bearer ${access}` },
+  }).catch((e: Error) => { throw new Error(`Không gửi được tệp: ${e.message}`); });
+  let result = await post();
+  if (result.status === 401 && (await refresh())) result = await post();
+  return read<{ id: number }>(new Response(result.body, { status: result.status }));
 }
 
 /** Ảnh cần đăng nhập: tải về bộ nhớ đệm rồi trả đường dẫn tệp cho <Image>. */

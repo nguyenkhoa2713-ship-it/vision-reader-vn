@@ -4,6 +4,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { downloadImage, login, logout, request, restore } from "./api";
+import { History, Scan } from "./Scan";
 
 type Gate = { id: number; plate: string; fee: number | null; time_in: string | null };
 type Parked = { id: number; plate: string; time_in: string; photos: string[] };
@@ -42,6 +43,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [plate, setPlate] = useState("");
   const [photo, setPhoto] = useState("");
+  const [tab, setTab] = useState<"gate" | "scan" | "history">("gate");
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
 
@@ -126,10 +128,12 @@ export default function App() {
     <StatusBar barStyle="dark-content" />
     <KeyboardAvoidingView style={styles.screen} behavior="padding">
       <View style={styles.header}>
-        <Text style={styles.title}>{signedIn ? "Cổng bãi xe" : "Vision Reader"}</Text>
+        <Text style={styles.title}>{!signedIn ? "Vision Reader" : tab === "gate" ? "Cổng bãi xe" : tab === "scan" ? "Quét chữ" : "Lịch sử"}</Text>
         {signedIn && <Pressable accessibilityRole="button" onPress={signOut} disabled={busy} hitSlop={12}><Text style={styles.link}>Đăng xuất</Text></Pressable>}
       </View>
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      {signedIn && <View style={[styles.screen, tab !== "scan" && styles.hidden]}><Scan /></View>}
+      {signedIn && tab === "history" && <History />}
+      <ScrollView style={signedIn && tab !== "gate" && styles.hidden} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {!signedIn ? <>
           <Field label="Địa chỉ máy chủ" placeholder="https://….trycloudflare.com" keyboardType="url" value={server} onChangeText={setServer} />
           <Field label="Email" keyboardType="email-address" value={email} onChangeText={setEmail} />
@@ -155,12 +159,18 @@ export default function App() {
           </View>}
         </>}
       </ScrollView>
-      <View style={styles.actions}>
+      <View style={[styles.actions, signedIn && tab !== "gate" && styles.hidden]}>
         {!signedIn ? <Button title="Đăng nhập" onPress={signIn} disabled={busy || !server || !email || !password} /> : <>
           <Button title="Xe vào" onPress={() => gate("entry")} disabled={busy || !plate.trim() || !!parked} />
           <Button title="Xe ra" dark onPress={() => gate("exit")} disabled={busy || !plate.trim()} />
         </>}
       </View>
+      {signedIn && <View style={styles.tabs}>
+        {([["gate", "Bãi xe"], ["scan", "Quét chữ"], ["history", "Lịch sử"]] as const).map(([key, label]) =>
+          <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} style={styles.tab} onPress={() => setTab(key)}>
+            <Text style={[styles.tabText, tab === key && styles.tabOn]}>{label}</Text>
+          </Pressable>)}
+      </View>}
     </KeyboardAvoidingView>
   </SafeAreaView></SafeAreaProvider>;
 }
@@ -173,6 +183,11 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: "700", color: "#13203c" },
   link: { fontSize: 15, fontWeight: "600", color: "#1d4ed8" },
   body: { padding: 20, gap: 16 },
+  hidden: { display: "none" },
+  tabs: { flexDirection: "row", backgroundColor: "#fff", borderTopWidth: 1, borderColor: "#d5dae2" },
+  tab: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center" },
+  tabText: { fontSize: 15, color: "#56617a" },
+  tabOn: { color: "#1d4ed8", fontWeight: "700" },
   field: { gap: 6 },
   label: { fontSize: 14, fontWeight: "600", color: "#13203c" },
   input: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 14, fontSize: 16, color: "#13203c" },
