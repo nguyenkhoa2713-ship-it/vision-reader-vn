@@ -34,7 +34,10 @@ def accuracy(truth: str, read: str) -> float:
 def main():
     totals = defaultdict(list)
     with open(FOLDER / "nhan.csv", encoding="utf-8-sig", newline="") as file:
-        for row in csv.DictReader(file):
+        # Excel ở máy đặt tiếng Việt thường lưu CSV bằng dấu ";"
+        delimiter = ";" if ";" in file.readline() else ","
+        file.seek(0)
+        for row in csv.DictReader(file, delimiter=delimiter):
             name, task = row["ten_anh"].strip(), row["loai"].strip()
             truth = clean(row["dap_an"], task)
             path = FOLDER / name
@@ -52,15 +55,20 @@ def main():
             score = accuracy(truth, read)
             sure = [d.confidence for d in found if d.confidence is not None]
             shown = f"{sum(sure) / len(sure):.0%}" if sure else "-"
-            totals[task].append(score)
+            # sai mà vẫn báo tin cậy cao: lỗi người dùng dễ bỏ qua nhất
+            wrong_sure = read != truth and bool(sure) and sum(sure) / len(sure) >= 0.9
+            totals[task].append((score, read == truth, wrong_sure))
             print(f"{score:>4.0%}  tin cậy {shown:>4}  {task:<6}  {name}")
             if score < 1:
                 print(f"      đúng: {truth[:100]}\n      đọc : {read[:100]}")
 
     print("\n=== TỔNG KẾT ===")
     for task, scores in sorted(totals.items()):
-        mean = sum(scores) / len(scores)
-        print(f"{task:<6} {len(scores):>3} ảnh  đúng trung bình {mean:.0%}  {'ĐẠT' if mean >= 0.9 else 'CHƯA ĐẠT'}")
+        mean = sum(score for score, _, _ in scores) / len(scores)
+        exact = sum(ok for _, ok, _ in scores)
+        risky = sum(bad for _, _, bad in scores)
+        print(f"{task:<6} {len(scores):>3} ảnh  đúng ký tự {mean:.0%}  đúng hoàn toàn {exact}/{len(scores)}"
+              f"  sai mà tin cậy từ 90% {risky}  {'ĐẠT' if mean >= 0.9 else 'CHƯA ĐẠT'}")
 
 
 if __name__ == "__main__":
