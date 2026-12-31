@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { request } from "./api.ts";
 
 type DocType = "invoice" | "receipt" | "vehicle_registration" | "cccd";
@@ -12,6 +12,13 @@ export function Extract() {
   const [result, setResult] = useState<Extracted>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [jobs, setJobs] = useState<{ id: number; file_name: string }[]>();
+  useEffect(() => {
+    Promise.all(["ocr", "ocr_en", "hand"].map(type =>
+      request<{ items: { id: number; file_name: string }[] }>(`/results?type=${type}&status=done`)))
+      .then(pages => setJobs(pages.flatMap(p => p.items).sort((a, b) => b.id - a.id)),
+        (e: Error) => setError(e.message));
+  }, []);
   async function submit(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError(""); setResult(undefined);
     try { setResult(await request<Extracted>("/ocr/extract", { method: "POST", body: JSON.stringify({ job_id: Number(jobId), doc_type: docType }) })); }
@@ -23,9 +30,15 @@ export function Extract() {
   }
   return <section>
     <h1>Trích xuất thông tin giấy tờ</h1>
-    <p>Chọn một công việc OCR đã hoàn tất trong Lịch sử, sau đó nhập mã công việc để bóc tách trường dữ liệu.</p>
+    <p>Chọn một tệp đã nhận dạng xong, rồi chọn loại giấy tờ để tách thông tin.</p>
+    {jobs && !jobs.length && <p>Chưa có tệp nào. <a href="#nhan-dang">Nhận dạng tệp đầu tiên</a></p>}
     <form className="upload" onSubmit={submit}>
-      <label>Mã công việc OCR<input type="number" min="1" value={jobId} onChange={e => setJobId(e.target.value)} required /></label>
+      <label>Tệp đã nhận dạng
+        <select value={jobId} onChange={e => { setJobId(e.target.value); setResult(undefined); }} required>
+          <option value="">{jobs ? "Chọn tệp" : "Đang tải…"}</option>
+          {jobs?.map(j => <option key={j.id} value={j.id}>#{j.id} · {j.file_name}</option>)}
+        </select>
+      </label>
       <label>Loại giấy tờ<select value={docType} onChange={e => setDocType(e.target.value as DocType)}>
         {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>

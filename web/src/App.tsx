@@ -7,8 +7,9 @@ import { PlateQuick } from "./PlateQuick.tsx";
 import { Extract } from "./Extract.tsx";
 import { Parking } from "./Parking.tsx";
 import { Admin } from "./Admin.tsx";
+import { Account } from "./Account.tsx";
 
-const knownViews = ["#nhan-dang", "#bien-so", "#trich-xuat", "#lich-su", "#bai-xe", "#quan-tri"];
+const knownViews = ["#nhan-dang", "#bien-so", "#trich-xuat", "#lich-su", "#bai-xe", "#quan-tri", "#tai-khoan"];
 
 export function App() {
   const [user, setUser] = useState<User | null>();
@@ -58,6 +59,7 @@ export function App() {
             <a href="#bai-xe" aria-current={activeView === "#bai-xe" ? "page" : undefined}>Bãi xe</a>
             <a href="#quan-tri" aria-current={activeView === "#quan-tri" ? "page" : undefined}>Quản trị</a>
           </>}
+          <a href="#tai-khoan" aria-current={activeView === "#tai-khoan" ? "page" : undefined}>Tài khoản</a>
         </nav>
         <span>{user.email}</span>
         <button className="link" onClick={() => logout().catch(() => {}).finally(() => setUser(null))}>Đăng xuất</button>
@@ -68,6 +70,7 @@ export function App() {
           : activeView === "#trich-xuat" ? <Extract />
           : activeView === "#bai-xe" && user.role === "admin" ? <Parking />
           : activeView === "#quan-tri" && user.role === "admin" ? <Admin />
+          : activeView === "#tai-khoan" ? <Account email={user.email} />
           : <Workspace />}
       </main>
     </>

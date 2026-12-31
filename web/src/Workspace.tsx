@@ -81,7 +81,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
       setJob(null);
       const body = new FormData();
       body.append("file", file);
-      const { id } = await request<{ id: number }>("/files", { method: "POST", body });
+      const { id } = await request<{ id: number }>(file.type === "video/mp4" ? "/files/video" : "/files", { method: "POST", body });
       setJob(await request<Job>("/jobs", { method: "POST", body: JSON.stringify({ file_id: id, type }) }));
     });
   }
@@ -128,15 +128,16 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
           <DrawPad disabled={locked} onChange={(next) => { setFile(next); setJob(null); setError(""); }} />
         ) : (
           <label>
-            {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : "Ảnh JPG hoặc PNG"} (tối đa {MAX_FILES} tệp)
+            {isOcr(type) ? "Ảnh JPG, PNG hoặc tệp PDF" : type === "plate" ? "Ảnh JPG, PNG hoặc video MP4" : "Ảnh JPG hoặc PNG"} (tối đa {MAX_FILES} tệp{type === "plate" && ", video chọn từng tệp"})
             <input key={isOcr(type) ? "ocr" : type} type="file" required multiple disabled={locked}
-              accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : "image/jpeg,image/png"}
+              accept={isOcr(type) ? "image/jpeg,image/png,application/pdf" : type === "plate" ? "image/jpeg,image/png,video/mp4" : "image/jpeg,image/png"}
               onChange={(e) => {
                 const files = Array.from(e.target.files ?? []);
                 const tooMany = files.length > MAX_FILES;
+                const mixed = files.length > 1 && files.some((f) => f.type === "video/mp4");
                 setFile(files.length === 1 ? files[0] : null);
-                setMany(files.length > 1 && !tooMany ? files : []);
-                setError(tooMany ? `Chỉ chọn tối đa ${MAX_FILES} tệp mỗi lần.` : "");
+                setMany(files.length > 1 && !tooMany && !mixed ? files : []);
+                setError(tooMany ? `Chỉ chọn tối đa ${MAX_FILES} tệp mỗi lần.` : mixed ? "Mỗi lần chỉ chọn một video, không chọn kèm tệp khác." : "");
                 setBatch(undefined);
                 setJob(null);
               }} />

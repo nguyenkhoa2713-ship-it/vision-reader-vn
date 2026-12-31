@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { request } from "./api.ts";
 
 type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null };
 type Dashboard = { open_count: number; unmatched_count: number; entries_today: number; exits_today: number; revenue_today: number; capacity: number | null; capacity_note: string };
+type Config = { free_minutes: number; block_minutes: number; price_per_block: number };
+const fields: [keyof Config, string, number, number][] = [
+  ["free_minutes", "Số phút miễn phí", 0, 1440],
+  ["block_minutes", "Độ dài một lượt tính tiền (phút)", 1, 10080],
+  ["price_per_block", "Giá mỗi lượt (đồng)", 0, 10000000],
+];
 type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null };
 
 export function Parking() {
@@ -23,6 +29,35 @@ export function Parking() {
     } catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { load(); }, [state]);
+
+  const [editing, setEditing] = useState<{ id: number; plate: string }>();
+  const [deleting, setDeleting] = useState<number>();
+  const [config, setConfig] = useState<Config>();
+  useEffect(() => { request<Config>("/parking/config").then(setConfig, (e: Error) => setError(e.message)); }, []);
+
+  async function run(work: () => Promise<string>) {
+    setBusy(true); setError(""); setMessage("");
+    try { const done = await work(); await load(); setMessage(done); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  const savePlate = () => run(async () => {
+    await request(`/parking/sessions/${editing!.id}`, { method: "PATCH", body: JSON.stringify({ plate: editing!.plate }) });
+    setEditing(undefined);
+    return "Đã sửa biển số.";
+  });
+  const remove = (id: number) => run(async () => {
+    await request(`/parking/sessions/${id}`, { method: "DELETE" });
+    setDeleting(undefined);
+    return "Đã xóa lượt thiếu giờ vào.";
+  });
+  function saveConfig(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    run(async () => {
+      await request("/parking/config", { method: "PUT", body: JSON.stringify(config) });
+      return "Đã lưu giá gửi xe.";
+    });
+  }
 
   async function gate(action: "entry" | "exit") {
     setBusy(true); setError(""); setMessage("");
@@ -50,13 +85,34 @@ export function Parking() {
         <button disabled={busy || !plate.trim()} onClick={() => gate("exit")}>Xe ra</button></div>
     </div>
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="error">{error}</p>}
+    {config && <form className="upload" onSubmit={saveConfig}>
+      <h2>Giá gửi xe</h2>
+      <div className="field-grid">{fields.map(([key, label, min, max]) => <label key={key}>{label}
+        <input type="number" required min={min} max={max} value={Number.isNaN(config[key]) ? "" : config[key]}
+          onChange={e => setConfig({ ...config, [key]: e.target.valueAsNumber })} />
+      </label>)}</div>
+      <button disabled={busy}>Lưu giá</button>
+    </form>}
     <div className="actions"><h2>Lịch sử lượt xe</h2><select value={state} onChange={e => setState(e.target.value as typeof state)}>
       <option value="open">Đang gửi</option><option value="closed">Đã ra</option><option value="unmatched">Cần xử lý</option>
     </select><button className="link" onClick={load}>Làm mới</button></div>
     <ul className="history">{sessions.map(s => <li key={s.id}><div><strong>{s.plate}</strong>
       <small>Vào: {s.time_in ? new Date(s.time_in).toLocaleString("vi-VN") : "Thiếu lượt vào"}</small>
       <small>Ra: {s.time_out ? new Date(s.time_out).toLocaleString("vi-VN") : "Chưa ra"}</small>
-      </div><strong>{s.fee == null ? "—" : `${s.fee.toLocaleString("vi-VN")} đ`}</strong></li>)}</ul>
+      </div><strong>{s.fee == null ? "—" : `${s.fee.toLocaleString("vi-VN")} đ`}</strong>
+      <div className="actions row-tools">
+        {editing?.id === s.id ? <>
+          <input aria-label="Biển số đúng" value={editing.plate} onChange={e => setEditing({ id: s.id, plate: e.target.value.toUpperCase() })} />
+          <button disabled={busy || !editing.plate.trim()} onClick={savePlate}>Lưu</button>
+          <button className="link" onClick={() => setEditing(undefined)}>Hủy</button>
+        </> : deleting === s.id ? <>
+          <button className="danger" disabled={busy} onClick={() => remove(s.id)}>Xóa hẳn</button>
+          <button className="link" onClick={() => setDeleting(undefined)}>Giữ lại</button>
+        </> : <>
+          <button className="link" onClick={() => { setEditing({ id: s.id, plate: s.plate }); setDeleting(undefined); }}>Sửa biển</button>
+          {!s.time_in && <button className="link" onClick={() => { setDeleting(s.id); setEditing(undefined); }}>Xóa</button>}
+        </>}
+      </div></li>)}</ul>
     {!sessions.length && <p>Chưa có lượt xe trong nhóm này.</p>}
   </section>;
 }
