@@ -118,7 +118,7 @@ Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có th�
 | `DELETE /parking/sessions/{id}` | Xóa lượt ra lẻ không ghép được |
 | `GET/PUT /parking/blocks`, `DELETE /parking/blocks/{plate}` | Danh sách chặn: biển bị chặn không vào được, xe đang gửi vẫn ra được |
 | `GET/PUT /parking/passes`, `DELETE /parking/passes/{plate}` | Vé tháng: vào lúc còn hạn thì chỉ tính tiền từ khi vé hết hạn |
-| `GET/PUT /parking/config` | Phút miễn phí, số phút mỗi block, giá mỗi block |
+| `GET/PUT /parking/config` | Phút miễn phí, số phút mỗi block, giá mỗi block, phụ thu qua đêm, mức tối đa mỗi 24 giờ |
 
 `entry`, `exit` nhận `{plate}` hoặc `{result_id}` (là `results[].id` của việc đọc biển, ảnh hoặc video).
 Nếu đã sửa kết quả thì dùng bản sửa. Độ tin cậy dưới 0.6 mà chưa sửa thì trả `LOW_CONFIDENCE`.

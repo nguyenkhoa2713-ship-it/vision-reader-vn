@@ -4,11 +4,13 @@ import { Passes } from "./Passes.tsx";
 
 type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null };
 type Dashboard = { open_count: number; unmatched_count: number; entries_today: number; exits_today: number; revenue_today: number; capacity: number | null; capacity_note: string };
-type Config = { free_minutes: number; block_minutes: number; price_per_block: number };
+type Config = { free_minutes: number; block_minutes: number; price_per_block: number; overnight_fee: number; daily_max: number };
 const fields: [keyof Config, string, number, number][] = [
   ["free_minutes", "Số phút miễn phí", 0, 1440],
   ["block_minutes", "Độ dài một lượt tính tiền (phút)", 1, 10080],
   ["price_per_block", "Giá mỗi lượt (đồng)", 0, 10000000],
+  ["overnight_fee", "Phụ thu mỗi đêm (0: không thu)", 0, 10000000],
+  ["daily_max", "Tối đa mỗi 24 giờ (0: không giới hạn)", 0, 10000000],
 ];
 type Block = { plate: string; reason: string };
 type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null };
@@ -131,6 +133,7 @@ export function Parking() {
         <input type="number" required min={min} max={max} value={Number.isNaN(config[key]) ? "" : config[key]}
           onChange={e => setConfig({ ...config, [key]: e.target.valueAsNumber })} />
       </label>)}</div>
+      <small>Phụ thu tính mỗi lần xe gửi qua 0 giờ và cộng thêm ngoài mức tối đa.</small>
       <button disabled={busy}>Lưu giá</button>
     </form>}
     <Passes />

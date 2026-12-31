@@ -169,3 +169,5 @@ class ParkingConfig(Base):
     free_minutes: Mapped[int]
     block_minutes: Mapped[int]
     price_per_block: Mapped[int]
+    overnight_fee: Mapped[int] = mapped_column(default=0, server_default="0")  # 0: không phụ thu
+    daily_max: Mapped[int] = mapped_column(default=0, server_default="0")  # 0: không giới hạn

@@ -69,6 +69,8 @@ class Config(BaseModel):
     free_minutes: int = Field(ge=0, le=1440)
     block_minutes: int = Field(ge=1, le=10_080)
     price_per_block: int = Field(ge=0, le=10_000_000)
+    overnight_fee: int = Field(0, ge=0, le=10_000_000)
+    daily_max: int = Field(0, ge=0, le=10_000_000)
 
 
 class BlockIn(PlateIn):
@@ -129,7 +131,18 @@ def fee_for(db: Session, plate: str, time_in: datetime, time_out: datetime) -> i
     minutes = math.ceil((aware(time_out) - aware(time_in)).total_seconds() / 60)
     if minutes <= config.free_minutes:
         return 0
-    return math.ceil(minutes / config.block_minutes) * config.price_per_block
+
+    def blocks(length: int) -> int:
+        return math.ceil(length / config.block_minutes) * config.price_per_block
+
+    if config.daily_max:  # mức trần áp cho từng 24 giờ, tính từ lúc bắt đầu tính tiền
+        days, rest = divmod(minutes, 1440)
+        fee = days * min(blocks(1440), config.daily_max) + min(blocks(rest), config.daily_max)
+    else:
+        fee = blocks(minutes)
+    # phụ thu mỗi lần qua 0 giờ (giờ Việt Nam), không nằm trong mức trần
+    nights = (aware(time_out).astimezone(VIETNAM).date() - time_in.astimezone(VIETNAM).date()).days
+    return fee + nights * config.overnight_fee
 
 
 def open_session(db: Session, plate: str) -> ParkingSession | None:
