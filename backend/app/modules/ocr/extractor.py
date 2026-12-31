@@ -29,6 +29,19 @@ def _find(patterns: list[str], raw: str, plain: str) -> str | None:
     return None
 
 
+def _zero_total(plain: str) -> bool:
+    return re.search(r"\bTONG (?:CONG|TIEN|THANH TOAN)\s*[:#-]?\s*O\s*D\b", plain) is not None
+
+
+def _shop_name(raw: str, plain: str) -> str | None:
+    """Hóa đơn bán lẻ: tên tiệm nằm ở 1-2 dòng đầu, không có nhãn."""
+    lines = [(r.strip(), p) for r, p in zip(raw.split("\n"), plain.split("\n")) if r.strip()]
+    for i, (_, line) in enumerate(lines[:2]):
+        if re.search(r"SHOP\b|\b(?:CONG TY|CUA HANG|SIEU THI|NHA HANG|TIEM|STORE|MART|COFFEE)\b", line):
+            return " ".join(r for r, _ in lines[: i + 1])
+    return None
+
+
 def extract_document(text: str, doc_type: DocType) -> dict:
     """Tra ve dict gom loai giay to, cac truong tim duoc va canh bao kiem tra thu cong."""
     raw = unicodedata.normalize("NFC", text[:100_000])
@@ -39,8 +52,8 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:SO HOA DON|SO HD|INVOICE NO\.?|KY HIEU HOA DON)\s*[:#-]?\s*([A-Z0-9][A-Z0-9./-]{1,24})"
             ], raw, plain),
             "issue_date": _find([
-                r"(?:NGAY LAP|NGAY PHAT HANH|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})",
-                r"\bNGAY\b\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
+                r"(?:NGAY LAP|NGAY PHAT HANH|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})(?!\d))",
+                r"\bNGAY\b\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})(?!\d))"
             ], raw, plain),
             "tax_code": _find([
                 r"(?:MA SO THUE|MST|TAX CODE)\s*[:#-]?\s*([0-9]{10,13}(?:-[0-9]{3})?)"
@@ -56,13 +69,17 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:TIEN THUE GTGT|THUE GTGT|VAT)\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)"
             ], raw, plain),
         }
+        if fields["total_amount"] is None and _zero_total(plain):
+            fields["total_amount"] = "0"
+        if fields["seller"] is None:
+            fields["seller"] = _shop_name(raw, plain)
     elif doc_type == "receipt":
         fields = {
             "receipt_number": _find([
                 r"(?:SO PHIEU THU|PHIEU THU SO|RECEIPT NO\.?|SO PT)\s*[:#-]?\s*([A-Z0-9./-]{2,24})"
             ], raw, plain),
             "issue_date": _find([
-                r"(?:NGAY THU|NGAY LAP|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
+                r"(?:NGAY THU|NGAY LAP|DATE)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})(?!\d))"
             ], raw, plain),
             "payer": _find([
                 r"(?:NGUOI NOP TIEN|HO TEN NGUOI NOP|NGUOI NOP|PAYER)\s*[:#-]?\s*([^\n]{2,100})"
@@ -100,7 +117,7 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:HO VA TEN|HO TEN|FULL NAME)\s*[:#-]?\s*([^\n]{2,100})"
             ], raw, plain),
             "birth_date": _find([
-                r"(?:NGAY SINH|DATE OF BIRTH)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})"
+                r"(?:NGAY SINH|DATE OF BIRTH)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-](?:\d{4}|\d{2})(?!\d))"
             ], raw, plain),
             "gender": _find([
                 r"(?:GIOI TINH|SEX)\s*[:#-]?\s*(NAM|NU|MALE|FEMALE)"
