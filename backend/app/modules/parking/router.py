@@ -1,7 +1,7 @@
 """Bãi xe. Nhận biển gõ tay, hoặc result_id từ công việc đọc biển (ảnh P1, video P2)."""
 import math
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Path, Query, Response
@@ -12,13 +12,14 @@ from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import Job, ParkingBlock, ParkingConfig, ParkingSession, Result
+from app.core.models import Job, ParkingBlock, ParkingConfig, ParkingPass, ParkingSession, Result
 from app.modules.auth.deps import require_admin
 from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.schemas import LOW_CONFIDENCE
 
 router = APIRouter(prefix="/parking", tags=["parking"], dependencies=[Depends(require_admin)])
 DEFAULT = {"free_minutes": 10, "block_minutes": 240, "price_per_block": 5000}
+VIETNAM = timezone(timedelta(hours=7))
 REPEAT = timedelta(seconds=60)  # bấm "xe ra" lại trong khoảng này không tạo lượt mới
 
 
@@ -80,6 +81,18 @@ class BlockOut(BaseModel):
     created_at: datetime
 
 
+class Pass(PlateIn):
+    owner: str = Field("", max_length=100)
+    start_date: date
+    end_date: date
+
+    @model_validator(mode="after")
+    def order(self):
+        if self.end_date < self.start_date:
+            raise ValueError("ngày hết hạn trước ngày bắt đầu")
+        return self
+
+
 class SessionOut(BaseModel):
     id: int
     plate: str
@@ -99,7 +112,19 @@ def config_of(db: Session) -> Config:
     return Config.model_validate(row, from_attributes=True) if row else Config(**DEFAULT)
 
 
-def fee_for(db: Session, time_in: datetime, time_out: datetime) -> int:
+def billable_from(db: Session, plate: str, time_in: datetime) -> datetime:
+    """Vào bãi lúc vé tháng còn hạn thì chỉ tính tiền từ khi vé hết hạn."""
+    monthly = db.get(ParkingPass, plate)
+    time_in = aware(time_in)
+    if monthly is None or not monthly.start_date <= time_in.astimezone(VIETNAM).date() <= monthly.end_date:
+        return time_in
+    return datetime.combine(monthly.end_date + timedelta(days=1), time(), VIETNAM)
+
+
+def fee_for(db: Session, plate: str, time_in: datetime, time_out: datetime) -> int:
+    time_in = billable_from(db, plate, time_in)
+    if time_in >= aware(time_out):
+        return 0
     config = config_of(db)
     minutes = math.ceil((aware(time_out) - aware(time_in)).total_seconds() / 60)
     if minutes <= config.free_minutes:
@@ -148,7 +173,7 @@ def leave(data: GateIn, db: Session = Depends(get_db)):
         if repeated:
             return repeated
     if session:
-        session.time_out, session.fee = now, fee_for(db, session.time_in, now)
+        session.time_out, session.fee = now, fee_for(db, plate, session.time_in, now)
         session.result_out_id = data.result_id
     else:
         session = ParkingSession(plate=plate, time_out=now, result_out_id=data.result_id)
@@ -178,7 +203,7 @@ def fix_plate(data: PlateIn, session_id: int = Path(ge=1, le=2_147_483_647), db:
         if match and aware(match.time_in) <= aware(session.time_out):
             match.time_out = session.time_out
             match.result_out_id = session.result_out_id
-            match.fee = fee_for(db, match.time_in, match.time_out)
+            match.fee = fee_for(db, match.plate, match.time_in, match.time_out)
             db.delete(session)
             db.commit()
             return match
@@ -260,5 +285,29 @@ def remove_block(plate: str = Path(max_length=20), db: Session = Depends(get_db)
     if block is None:
         raise AppError(404, "BLOCK_NOT_FOUND", "Biển này không có trong danh sách chặn")
     db.delete(block)
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.get("/passes", response_model=list[Pass])
+def passes(db: Session = Depends(get_db)):
+    rows = db.scalars(select(ParkingPass).order_by(ParkingPass.end_date, ParkingPass.plate))
+    return [Pass.model_validate(row, from_attributes=True) for row in rows]
+
+
+@router.put("/passes", response_model=Pass)
+def save_pass(data: Pass, db: Session = Depends(get_db)):
+    """Đăng ký hoặc gia hạn: mỗi biển một vé."""
+    db.merge(ParkingPass(**data.model_dump()))
+    db.commit()
+    return data
+
+
+@router.delete("/passes/{plate}", status_code=204)
+def remove_pass(plate: str = Path(max_length=20), db: Session = Depends(get_db)):
+    monthly = db.get(ParkingPass, plate)
+    if monthly is None:
+        raise AppError(404, "PASS_NOT_FOUND", "Biển này chưa có vé tháng")
+    db.delete(monthly)
     db.commit()
     return Response(status_code=204)

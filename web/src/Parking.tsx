@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { request } from "./api.ts";
+import { Passes } from "./Passes.tsx";
 
 type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null };
 type Dashboard = { open_count: number; unmatched_count: number; entries_today: number; exits_today: number; revenue_today: number; capacity: number | null; capacity_note: string };
@@ -132,6 +133,7 @@ export function Parking() {
       </label>)}</div>
       <button disabled={busy}>Lưu giá</button>
     </form>}
+    <Passes />
     <form className="upload" onSubmit={addBlock}>
       <h2>Danh sách chặn</h2>
       <div className="field-grid">

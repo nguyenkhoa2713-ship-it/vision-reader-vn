@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (JSON, BigInteger, CheckConstraint, DateTime, ForeignKey, Index,
                         String, Text, func, text)
@@ -151,6 +151,15 @@ class ParkingBlock(Base):
     plate: Mapped[str] = mapped_column(String(20), primary_key=True)
     reason: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = created_at_column()
+
+
+class ParkingPass(Base):
+    __tablename__ = "parking_passes"
+
+    plate: Mapped[str] = mapped_column(String(20), primary_key=True)
+    owner: Mapped[str] = mapped_column(String(100))
+    start_date: Mapped[date]  # tính theo ngày Việt Nam, gồm cả hai đầu
+    end_date: Mapped[date]
 
 
 class ParkingConfig(Base):

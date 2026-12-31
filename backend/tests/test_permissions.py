@@ -96,6 +96,8 @@ def test_every_route_is_known():
         "/parking/config", "/parking/dashboard",
         # kiểm tra quyền ở tests/test_parking_blocks.py
         "/parking/blocks", "/parking/blocks/{plate}",
+        # kiểm tra quyền ở tests/test_parking_passes.py
+        "/parking/passes", "/parking/passes/{plate}",
         # kiểm tra quyền ở tests/test_merged_features.py
         "/plate/validate", "/plate/recognize", "/ocr/extract",
     }
