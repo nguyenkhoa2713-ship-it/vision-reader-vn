@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     # các địa chỉ web được phép gọi API, cách nhau bằng dấu phẩy
     allowed_origins: str = "http://localhost:3000,http://localhost:5173"
     upload_dir: str = "uploads"
+    parking_photo_days: int = 30  # ảnh xe vào/ra quá hạn thì xóa
     max_video_mb: int = 50
     max_video_seconds: int = 60
     max_upload_mb: int = 10

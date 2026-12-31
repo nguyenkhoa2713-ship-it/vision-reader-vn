@@ -4,22 +4,26 @@ import re
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Path, Query, Response
-from pydantic import BaseModel, Field, field_validator, model_validator
+from fastapi import APIRouter, Depends, Path, Query, Response, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import Job, ParkingBlock, ParkingConfig, ParkingPass, ParkingSession, Result
 from app.modules.auth.deps import require_admin
 from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.schemas import LOW_CONFIDENCE
+from app.modules.parking import photos
 
 router = APIRouter(prefix="/parking", tags=["parking"], dependencies=[Depends(require_admin)])
 DEFAULT = {"free_minutes": 10, "block_minutes": 240, "price_per_block": 5000}
 VIETNAM = timezone(timedelta(hours=7))
+PHOTO_WINDOW = timedelta(minutes=10)  # chỉ gắn ảnh ngay sau khi xe vào / ra
 REPEAT = timedelta(seconds=60)  # bấm "xe ra" lại trong khoảng này không tạo lượt mới
 
 
@@ -95,6 +99,10 @@ class Pass(PlateIn):
         return self
 
 
+def saved_sides(session_id: int) -> list[str]:
+    return [side for side in photos.SIDES if photos.photo_path(session_id, side).is_file()]
+
+
 class SessionOut(BaseModel):
     id: int
     plate: str
@@ -103,6 +111,11 @@ class SessionOut(BaseModel):
     fee: int | None
     result_in_id: int | None
     result_out_id: int | None
+
+    @computed_field
+    @property
+    def photos(self) -> list[str]:
+        return saved_sides(self.id)
 
 
 def aware(value: datetime) -> datetime:
@@ -202,6 +215,7 @@ def sessions(state: Literal["open", "closed", "unmatched"] = "open",
     where = {"open": [s.time_out.is_(None)],
              "closed": [s.time_in.is_not(None), s.time_out.is_not(None)],
              "unmatched": [s.time_in.is_(None)]}[state]
+    photos.purge()
     return db.scalars(select(s).where(*where).order_by(s.id.desc()).limit(20).offset((page - 1) * 20)).all()
 
 
@@ -217,8 +231,11 @@ def fix_plate(data: PlateIn, session_id: int = Path(ge=1, le=2_147_483_647), db:
             match.time_out = session.time_out
             match.result_out_id = session.result_out_id
             match.fee = fee_for(db, match.plate, match.time_in, match.time_out)
+            old_id = session.id
             db.delete(session)
             db.commit()
+            if photos.photo_path(old_id, "out").is_file():  # ảnh ra đi theo lượt đã ghép
+                photos.photo_path(old_id, "out").replace(photos.photo_path(match.id, "out"))
             return match
     session.plate = data.plate
     try:
@@ -238,7 +255,36 @@ def delete_unmatched(session_id: int = Path(ge=1, le=2_147_483_647), db: Session
         raise AppError(409, "NOT_UNMATCHED", "Chỉ xóa được lượt thiếu giờ vào")
     db.delete(session)
     db.commit()
+    photos.delete(session_id)
     return Response(status_code=204)
+
+
+@router.put("/sessions/{session_id}/photo/{side}", status_code=204)
+def add_photo(file: UploadFile, side: Literal["in", "out"],
+              session_id: int = Path(ge=1, le=2_147_483_647), db: Session = Depends(get_db)):
+    session = db.get(ParkingSession, session_id)
+    if session is None:
+        raise AppError(404, "SESSION_NOT_FOUND", "Không tìm thấy lượt gửi")
+    event = session.time_in if side == "in" else session.time_out
+    if event is None or datetime.now(timezone.utc) - aware(event) > PHOTO_WINDOW:
+        raise AppError(409, "PHOTO_CLOSED", "Chỉ gắn ảnh được ngay khi xe vào hoặc ra")
+    limit = settings.max_upload_mb * 1024 * 1024
+    data = file.file.read(limit + 1)
+    if len(data) > limit:
+        raise AppError(413, "FILE_TOO_LARGE", f"File tối đa {settings.max_upload_mb} MB")
+    photos.purge()
+    photos.save(session_id, side, data)
+    return Response(status_code=204)
+
+
+@router.get("/sessions/{session_id}/photo/{side}", response_class=FileResponse)
+def get_photo(side: Literal["in", "out"], session_id: int = Path(ge=1, le=2_147_483_647)):
+    photos.purge()
+    path = photos.photo_path(session_id, side)
+    if not path.is_file():
+        raise AppError(404, "PHOTO_NOT_FOUND", "Không có ảnh hoặc ảnh đã quá hạn lưu")
+    return FileResponse(path, media_type="image/jpeg",
+                        headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 
 
 @router.get("/dashboard")

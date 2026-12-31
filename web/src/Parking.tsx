@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { request } from "./api.ts";
+import { fetchBlob, request } from "./api.ts";
+import { Photos } from "./Photos.tsx";
 import { Passes } from "./Passes.tsx";
 
-type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null };
+type Session = { id: number; plate: string; time_in: string | null; time_out: string | null; fee: number | null; photos: string[] };
 type Dashboard = { open_count: number; unmatched_count: number; entries_today: number; exits_today: number; revenue_today: number; capacity: number | null; capacity_note: string };
 type Config = { free_minutes: number; block_minutes: number; price_per_block: number; overnight_fee: number; daily_max: number };
 const fields: [keyof Config, string, number, number][] = [
@@ -13,7 +14,7 @@ const fields: [keyof Config, string, number, number][] = [
   ["daily_max", "Tối đa mỗi 24 giờ (0: không giới hạn)", 0, 10000000],
 ];
 type Block = { plate: string; reason: string };
-type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null };
+type GateResult = { id: number; plate: string; fee: number | null; time_in: string | null; photos: string[] };
 
 export function Parking() {
   const [state, setState] = useState<"open" | "closed" | "unmatched">("open");
@@ -82,9 +83,12 @@ export function Parking() {
     });
   }
 
+  const [photo, setPhoto] = useState<File>();
+  const [viewing, setViewing] = useState<{ id: number; plate: string; photos: string[] }>();
+
   // đọc biển từ ảnh để điền sẵn; người trực vẫn phải tự bấm Xe vào / Xe ra
   async function readPhoto(file: File) {
-    setPlate("");
+    setPlate(""); setPhoto(file); setViewing(undefined);
     await run(async () => {
       const body = new FormData();
       body.append("file", file);
@@ -98,11 +102,26 @@ export function Parking() {
   }
 
   async function gate(action: "entry" | "exit") {
-    setBusy(true); setError(""); setMessage("");
+    setBusy(true); setError(""); setMessage(""); setViewing(undefined);
     try {
       const result = await request<GateResult>(`/parking/${action}`, { method: "POST", body: JSON.stringify({ plate }) });
       setMessage(action === "entry" ? `Đã ghi nhận xe ${result.plate} vào bãi.` : result.time_in ? `Đã ghi nhận xe ${result.plate} ra bãi. Phí: ${(result.fee ?? 0).toLocaleString("vi-VN")} đ.` : `Xe ${result.plate} không có lượt vào. Đã chuyển sang mục “Cần xử lý”, chưa tính phí.`);
-      setPlate(""); await load();
+      setPlate(""); setPhoto(undefined);
+      let saved = result.photos;
+      const side = action === "entry" ? "in" : "out";
+      let failed = "";
+      if (photo && !saved.includes(side)) {
+        const body = new FormData();
+        body.append("file", photo);
+        try {
+          await request(`/parking/sessions/${result.id}/photo/${side}`, { method: "PUT", body });
+          saved = [...saved, side];
+        } catch (e) { failed = `Lượt xe đã ghi nhận nhưng chưa lưu được ảnh: ${(e as Error).message}`; }
+      }
+      // xe ra: hiện ảnh để người trực đối chiếu
+      if (action === "exit" && saved.length) setViewing({ id: result.id, plate: result.plate, photos: saved });
+      await load();
+      if (failed) setError(failed);
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -122,11 +141,13 @@ export function Parking() {
         <input type="file" accept="image/jpeg,image/png" disabled={busy}
           onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) readPhoto(file); }} />
       </label>
+      {photo && <small>Ảnh “{photo.name}” sẽ được lưu cùng lượt xe. <button type="button" className="link" disabled={busy} onClick={() => setPhoto(undefined)}>Bỏ ảnh</button></small>}
       <label>Biển số xe<input value={plate} onChange={e => setPlate(e.target.value.toUpperCase())} placeholder="Ví dụ: 30A12345" /></label>
       <div className="actions"><button disabled={busy || !plate.trim()} onClick={() => gate("entry")}>Xe vào</button>
         <button disabled={busy || !plate.trim()} onClick={() => gate("exit")}>Xe ra</button></div>
     </div>
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="error">{error}</p>}
+    {viewing && <Photos key={`${viewing.id}-${viewing.photos.join()}`} session={viewing} load={fetchBlob} onClose={() => setViewing(undefined)} />}
     {config && <form className="upload" onSubmit={saveConfig}>
       <h2>Giá gửi xe</h2>
       <div className="field-grid">{fields.map(([key, label, min, max]) => <label key={key}>{label}
@@ -165,6 +186,7 @@ export function Parking() {
           <button className="link" onClick={() => setDeleting(undefined)}>Giữ lại</button>
         </> : <>
           <button className="link" onClick={() => { setEditing({ id: s.id, plate: s.plate }); setDeleting(undefined); }}>Sửa biển</button>
+          {s.photos.length > 0 && <button className="link" onClick={() => { setViewing(s); document.querySelector("h1")?.scrollIntoView(); }}>Xem ảnh</button>}
           {!s.time_in && <button className="link" onClick={() => { setDeleting(s.id); setEditing(undefined); }}>Xóa</button>}
         </>}
       </div></li>)}</ul>

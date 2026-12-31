@@ -116,6 +116,7 @@ Video được lấy mẫu vài giây một khung, nên xe chạy nhanh có th�
 | `GET /parking/sessions?state=open\|closed\|unmatched` | Đang gửi, đã ra, cần xử lý tay |
 | `PATCH /parking/sessions/{id}` `{plate}` | Sửa biển đọc sai, tự ghép lượt ra lẻ |
 | `DELETE /parking/sessions/{id}` | Xóa lượt ra lẻ không ghép được |
+| `PUT/GET /parking/sessions/{id}/photo/{in\|out}` | Ảnh lúc vào, lúc ra: chỉ gắn được trong 10 phút, giữ 30 ngày |
 | `GET/PUT /parking/blocks`, `DELETE /parking/blocks/{plate}` | Danh sách chặn: biển bị chặn không vào được, xe đang gửi vẫn ra được |
 | `GET/PUT /parking/passes`, `DELETE /parking/passes/{plate}` | Vé tháng: vào lúc còn hạn thì chỉ tính tiền từ khi vé hết hạn |
 | `GET/PUT /parking/config` | Phút miễn phí, số phút mỗi block, giá mỗi block, phụ thu qua đêm, mức tối đa mỗi 24 giờ |
