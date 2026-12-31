@@ -70,3 +70,25 @@ def test_summary_keeps_items_and_flags_wrong_money():
     assert "Cat Toc - Tran Van Thai\n1 x 90.000d\nGiam 100% -90 000d" in summary
     assert "không khớp" in summary
     assert "không khớp" not in ai.key_lines(ai.tidy(text.replace("~80.000d", "-90 .000d")))
+
+
+def test_translate(auth_client, monkeypatch):
+    owner = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "TONG CONG: 90.000d")
+    monkeypatch.setattr(ai, "chat", lambda *args: json.dumps({"translation": "TOTAL: 90.000d"}))
+    body = {"job_id": job_id, "target": "en"}
+    reply = auth_client.post("/ai/translate", json=body, headers=owner).json()
+    assert reply == {"translation": "TOTAL: 90.000d", "truncated": False}
+    monkeypatch.setattr(ai, "chat", lambda *args: "hong")
+    assert auth_client.post("/ai/translate", json=body, headers=owner).json()["code"] == "AI_BAD_REPLY"
+    other = sign_in(auth_client, "b@example.com")
+    assert auth_client.post("/ai/translate", json=body, headers=other).status_code == 404
+
+
+def test_translate_skips_vietnamese(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "Khach hang: Khoa\nTONG CONG: 0d")
+    monkeypatch.setattr(ai, "chat", lambda *args: 1 / 0)
+    body = {"job_id": job_id, "target": "vi"}
+    assert "đã là tiếng Việt" in auth_client.post("/ai/translate", json=body, headers=headers).json()["translation"]
+    assert not ai.is_vietnamese("The modern shopping street was born in the 1960s")
