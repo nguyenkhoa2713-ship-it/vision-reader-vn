@@ -48,6 +48,13 @@ export default function App() {
   const [tab, setTab] = useState<"gate" | "scan" | "history" | "settings">("gate");
   const [note, setNote] = useState<Note>(null);
   const [busy, setBusy] = useState(false);
+  // Thông báo đọc xong, hiện ở mọi tab rồi tự ẩn
+  const [done, setDone] = useState("");
+  useEffect(() => {
+    if (!done) return;
+    const timer = setTimeout(() => setDone(""), 8000);
+    return () => clearTimeout(timer);
+  }, [done]);
 
   useEffect(() => { restore().then(s => { setServer(s.server); setSignedIn(s.signedIn); }); }, []);
 
@@ -133,7 +140,7 @@ export default function App() {
         <Text style={styles.title}>{!signedIn ? "Vision Reader" : tab === "gate" ? "Cổng bãi xe" : tab === "scan" ? "Quét chữ" : tab === "history" ? "Lịch sử" : "Cài đặt"}</Text>
         {signedIn && <Pressable accessibilityRole="button" onPress={signOut} disabled={busy} hitSlop={12}><Text style={styles.link}>Đăng xuất</Text></Pressable>}
       </View>
-      {signedIn && <View style={[styles.screen, tab !== "scan" && styles.hidden]}><Scan /></View>}
+      {signedIn && <View style={[styles.screen, tab !== "scan" && styles.hidden]}><Scan onDone={setDone} /></View>}
       {signedIn && tab === "history" && <History />}
       {signedIn && tab === "settings" && <Settings />}
       <ScrollView style={signedIn && tab !== "gate" && styles.hidden} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -168,6 +175,10 @@ export default function App() {
           <Button title="Xe ra" dark onPress={() => gate("exit")} disabled={busy || !plate.trim()} />
         </>}
       </View>
+      {signedIn && !!done && <Pressable accessibilityRole="button" accessibilityLiveRegion="polite" style={styles.toast}
+        onPress={() => { setTab("scan"); setDone(""); }}>
+        <Text style={styles.toastText}>{done} Chạm để xem.</Text>
+      </Pressable>}
       {signedIn && <View style={styles.tabs}>
         {([["gate", "Bãi xe"], ["scan", "Quét chữ"], ["history", "Lịch sử"], ["settings", "Cài đặt"]] as const).map(([key, label]) =>
           <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} style={styles.tab} onPress={() => setTab(key)}>
@@ -187,6 +198,8 @@ const styles = StyleSheet.create({
   link: { fontSize: 15, fontWeight: "600", color: "#1d4ed8" },
   body: { padding: 20, gap: 16 },
   hidden: { display: "none" },
+  toast: { marginHorizontal: 12, marginBottom: 8, padding: 14, borderRadius: 10, backgroundColor: "#13203c" },
+  toastText: { color: "#fff", fontSize: 15, fontWeight: "600" },
   tabs: { flexDirection: "row", backgroundColor: "#fff", borderTopWidth: 1, borderColor: "#d5dae2" },
   tab: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center" },
   tabText: { fontSize: 15, color: "#56617a" },

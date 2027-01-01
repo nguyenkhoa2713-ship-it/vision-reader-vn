@@ -140,7 +140,7 @@ function Card({ item }: { item: Output }) {
   </View>;
 }
 
-export function Scan() {
+export function Scan({ onDone }: { onDone?: (message: string) => void }) {
   const [type, setType] = useState<Type>("ocr");
   const [outputs, setOutputs] = useState<Output[]>([]);
   const [status, setStatus] = useState("");
@@ -150,6 +150,7 @@ export function Scan() {
 
   async function read(files: { uri: string; name: string }[]) {
     setOutputs([]);
+    let failed = 0;
     for (const [index, file] of files.entries()) {
       setStatus(`Đang đọc tệp ${index + 1}/${files.length}…`);
       try {
@@ -160,11 +161,14 @@ export function Scan() {
           job = await request<Job>(`/jobs/${job.id}`);
         }
         if (!alive.current) return;
+        if (job.status !== "done") failed++;
         setOutputs(list => [...list, output(job, file.name)]);
       } catch (e) {
+        failed++;
         setOutputs(list => [...list, { key: `loi-${index}`, name: file.name, text: (e as Error).message, unsure: false }]);
       }
     }
+    if (alive.current) onDone?.(failed ? `Đọc xong ${files.length - failed}/${files.length} tệp, ${failed} tệp chưa được.` : `Đã đọc xong ${files.length} tệp.`);
   }
 
   async function pick(source: "camera" | "gallery" | "pdf") {
