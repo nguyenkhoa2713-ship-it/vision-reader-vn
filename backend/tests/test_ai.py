@@ -165,3 +165,8 @@ def test_summary_covers_the_whole_document(auth_client, monkeypatch):
         last = auth_client.post("/ai/ask", json={"job_id": job_id, "part": part}, headers=headers).json()
     assert not last["truncated"]
     assert all(any(f"dong {i} " in prompt for prompt in seen) for i in range(200))
+
+
+def test_summary_does_not_silently_drop_labeled_lines():
+    text = "\n".join(f"Dong {i}: nhap {i} thung" for i in range(1, 101))
+    assert ai.key_lines(text) == ""  # để mô hình tóm tắt, không cắt còn 20 dòng

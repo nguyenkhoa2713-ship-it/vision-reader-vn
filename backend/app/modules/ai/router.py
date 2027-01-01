@@ -152,7 +152,9 @@ def key_lines(text: str) -> str:
             picked.update((max(i - 1, 0), i))
         elif re.match(r"(?i)(giam|giảm)\b", line):
             picked.add(i)
-    summary = [lines[i] for i in sorted(picked)[:20]]
+    if len(picked) > 20:  # quá nhiều dòng: cắt bớt sẽ mất nội dung, để mô hình tóm tắt
+        return ""
+    summary = [lines[i] for i in sorted(picked)]
     if money_mismatch(lines):
         summary.append("Lưu ý: tạm tính trừ voucher không khớp tổng cộng, hãy so lại với giấy.")
     return "\n".join(summary)
