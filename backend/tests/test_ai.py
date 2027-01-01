@@ -78,7 +78,7 @@ def test_translate(auth_client, monkeypatch):
     monkeypatch.setattr(ai, "chat", lambda *args: json.dumps({"translation": "TOTAL: 90.000d"}))
     body = {"job_id": job_id, "target": "en"}
     reply = auth_client.post("/ai/translate", json=body, headers=owner).json()
-    assert reply == {"translation": "TOTAL: 90.000d", "truncated": False}
+    assert reply == {"translation": "TOTAL: 90.000d", "truncated": False, "parts": 1}
     monkeypatch.setattr(ai, "chat", lambda *args: "hong")
     assert auth_client.post("/ai/translate", json=body, headers=owner).json()["code"] == "AI_BAD_REPLY"
     other = sign_in(auth_client, "b@example.com")
@@ -113,3 +113,30 @@ def test_ai_calls_are_limited_per_user(auth_client, monkeypatch):
     body = {"job_id": job_id, "question": "?"}
     codes = [auth_client.post("/ai/ask", json=body, headers=headers).status_code for _ in range(ai.MAX_CALLS + 1)]
     assert codes == [200] * ai.MAX_CALLS + [429]
+
+
+def test_long_document_is_translated_in_parts(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    text = "\n".join(f"line {i} " + "x" * 90 for i in range(60))
+    job_id = make_done_job(auth_client, text)
+    seen = []
+    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"translation": "ok"}))
+    body = {"job_id": job_id, "target": "en"}
+    first = auth_client.post("/ai/translate", json=body, headers=headers).json()
+    assert first["parts"] > 1 and first["truncated"]
+    for part in range(1, first["parts"]):
+        last = auth_client.post("/ai/translate", json={**body, "part": part}, headers=headers).json()
+    assert not last["truncated"]
+    assert all(any(f"line {i} " in prompt for prompt in seen) for i in range(60))
+    assert auth_client.post("/ai/translate", json={**body, "part": first["parts"]}, headers=headers).status_code == 404
+
+
+def test_question_finds_text_far_from_the_start(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    filler = [f"dong {i} " + "x" * 90 for i in range(200)]
+    job_id = make_done_job(auth_client, "\n".join(filler + ["Ma so thue: 0312345678"]))
+    seen = []
+    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"quote": "", "answer": "x"}))
+    body = {"job_id": job_id, "question": "Mã số thuế là gì?"}
+    assert auth_client.post("/ai/ask", json=body, headers=headers).json()["truncated"]
+    assert "0312345678" in seen[0] and len(seen[0]) < ai.MAX_CHARS + 1000

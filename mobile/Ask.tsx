@@ -1,30 +1,45 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { request } from "./api";
 
 type Reply = { answer: string; quote: string; truncated: boolean; translated?: boolean };
+type Part = { translation: string; truncated: boolean; parts?: number };
+type Progress = { target: "en" | "vi"; done: string[]; total: number };
 
 export function Ask({ jobId }: { jobId: number }) {
   const [question, setQuestion] = useState("");
   const [reply, setReply] = useState<Reply>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<Progress>();
+  // Rời màn hình thì không gọi tiếp các phần còn lại
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
   async function send(q: string) {
     if (busy) return;
-    setBusy(true); setReply(undefined); setError("");
+    setBusy(true); setReply(undefined); setError(""); setProgress(undefined);
     try {
       setReply(await request<Reply>("/ai/ask", { method: "POST", body: JSON.stringify({ job_id: jobId, question: q }) }));
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
 
-  async function translate(target: "en" | "vi") {
+  // Dịch lần lượt từng phần. Lỗi giữa chừng thì giữ phần đã dịch để bấm "Dịch tiếp"
+  async function translate(target: "en" | "vi", done: string[] = []) {
     if (busy) return;
-    setBusy(true); setReply(undefined); setError("");
+    setBusy(true); setError("");
+    if (!done.length) { setReply(undefined); setProgress(undefined); }
     try {
-      const r = await request<{ translation: string; truncated: boolean }>("/ai/translate", { method: "POST", body: JSON.stringify({ job_id: jobId, target }) });
-      setReply({ answer: r.translation, quote: "", truncated: r.truncated, translated: true });
+      let more = true;
+      while (more && alive.current) {
+        const r = await request<Part>("/ai/translate", { method: "POST", body: JSON.stringify({ job_id: jobId, target, part: done.length }) });
+        done = [...done, r.translation];
+        const total = r.parts ?? 1;
+        more = done.length < total;
+        setReply({ answer: done.join("\n"), quote: "", truncated: r.parts === undefined && r.truncated, translated: true });
+        setProgress(more ? { target, done, total } : undefined);
+      }
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -47,11 +62,13 @@ export function Ask({ jobId }: { jobId: number }) {
       {button("Dịch sang Việt", () => translate("vi"))}
     </View>
     {busy && <><ActivityIndicator color="#1d4ed8" /><Text style={s.small}>Đang suy nghĩ, lần đầu có thể lâu…</Text></>}
+    {progress && <Text style={s.small}>Đã dịch {progress.done.length}/{progress.total} phần</Text>}
     {!!error && <Text style={s.warn}>{error}</Text>}
+    {progress && !busy && <View style={s.row}>{button("Dịch tiếp", () => translate(progress.target, progress.done))}</View>}
     {reply && <>
       <Text style={s.text} selectable>{reply.answer}</Text>
       {!!reply.quote && <Text style={s.quote} selectable>Căn cứ: “{reply.quote}”</Text>}
-      {reply.truncated && <Text style={s.warn}>Tài liệu dài, AI chỉ {reply.translated ? "dịch" : "đọc"} phần đầu.</Text>}
+      {reply.truncated && <Text style={s.warn}>Tài liệu dài, AI chỉ {reply.translated ? "dịch phần đầu" : "đọc một phần"}.</Text>}
       <Text style={s.warn}>AI có thể trả lời sai, hãy so lại với giấy tờ.</Text>
     </>}
   </View>;

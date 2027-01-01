@@ -1,6 +1,7 @@
 """Tóm tắt, hỏi đáp và dịch chữ đã đọc, dùng mô hình chạy tại máy (Ollama)."""
 import json
 import logging
+import math
 import re
 import time
 import unicodedata
@@ -26,7 +27,8 @@ logger = logging.getLogger("app")
 MAX_CALLS = 10  # số lần gọi mô hình của một tài khoản trong CALL_WINDOW giây
 CALL_WINDOW = 60
 MAX_CHARS = 8000  # dài hơn thì mô hình nhỏ dễ quên đầu văn bản
-MAX_TRANSLATE_CHARS = 2500  # bản dịch dài ngang bản gốc, dài hơn dễ quá thời gian chờ
+MAX_TRANSLATE_CHARS = 2500  # mỗi phần dịch; bản dịch dài ngang bản gốc, dài hơn dễ quá thời gian chờ
+CHUNK_CHARS = 1000  # cỡ một đoạn khi tìm chỗ liên quan đến câu hỏi
 SCHEMA = {
     "type": "object",
     "properties": {"quote": {"type": "string"}, "answer": {"type": "string"}},
@@ -65,21 +67,27 @@ class AskIn(BaseModel):
 VIETNAMESE = r"\b(khach hang|tong cong|tam tinh|thanh toan|tien mat|cam on|dia chi|so luong|don gia|ho ten|ngay sinh|cong hoa|toi|khong|cua)\b"
 
 
+def bare(text: str) -> str:
+    """Chữ thường, bỏ dấu, để so được với chữ OCR mất dấu."""
+    decomposed = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
 def is_vietnamese(text: str) -> bool:
     """Nhận cả chữ OCR mất dấu: bỏ dấu rồi tìm ít nhất hai cụm từ hay gặp."""
-    bare = unicodedata.normalize("NFD", text.casefold()).replace("đ", "d")
-    bare = "".join(c for c in bare if not unicodedata.combining(c))
-    return len(set(re.findall(VIETNAMESE, " ".join(bare.split())))) >= 2
+    return len(set(re.findall(VIETNAMESE, " ".join(bare(text).split())))) >= 2
 
 
 class TranslateIn(BaseModel):
     job_id: int = Field(ge=1, le=2_147_483_647)
     target: Literal["en", "vi"]
+    part: int = Field(0, ge=0, le=999)  # tài liệu dài được dịch từng phần, đếm từ 0
 
 
 class TranslateOut(BaseModel):
     translation: str
-    truncated: bool
+    truncated: bool  # còn phần sau chưa dịch
+    parts: int = 1
 
 
 class AskOut(BaseModel):
@@ -161,6 +169,43 @@ def money_mismatch(lines: list[str]) -> bool:
     return max(subtotal - voucher, 0) != total
 
 
+def split_parts(text: str, size: int) -> list[str]:
+    """Chia theo dòng thành các phần không quá size ký tự. Dòng quá dài thì cắt ở khoảng trắng."""
+    parts: list[str] = []
+    for line in text.splitlines():
+        while len(line) > size:
+            cut = line.rfind(" ", 0, size + 1)
+            cut = cut if cut > 0 else size
+            parts.append(line[:cut])
+            line = line[cut:].lstrip()
+        if parts and len(parts[-1]) + 1 + len(line) <= size:
+            parts[-1] += "\n" + line
+        else:
+            parts.append(line)
+    return parts
+
+
+def relevant(text: str, question: str) -> str:
+    """Tài liệu dài: giữ đoạn đầu và các đoạn có nhiều từ của câu hỏi, đúng thứ tự gốc.
+    Từ càng hiếm trong tài liệu thì càng nặng điểm."""
+    if len(text) <= MAX_CHARS:
+        return text
+    chunks = split_parts(text, CHUNK_CHARS)
+    words = [set(re.findall(r"\w{2,}", bare(chunk))) for chunk in chunks]
+    weights = {}
+    for word in set(re.findall(r"\w{2,}", bare(question))):
+        found = sum(word in chunk for chunk in words)
+        if found:
+            weights[word] = math.log(1 + len(chunks) / found)
+    scores = [sum(weight for word, weight in weights.items() if word in chunk) for chunk in words]
+    picked, used = {0}, len(chunks[0])
+    for i in sorted(range(1, len(chunks)), key=lambda i: (-scores[i], i)):
+        if used + 1 + len(chunks[i]) <= MAX_CHARS:
+            picked.add(i)
+            used += 1 + len(chunks[i])
+    return "\n".join(chunks[i] for i in sorted(picked))
+
+
 def wrap(text: str) -> str:
     """Đặt văn bản vào thẻ <van_ban>. Thẻ giả trong tài liệu bị vô hiệu để không thoát ra ngoài được."""
     safe = re.sub(r"<(?=\s*/?\s*van_ban)", "‹", text, flags=re.IGNORECASE)
@@ -209,8 +254,8 @@ def job_text(job_id: int, user: User, db: Session) -> str:
 def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depends(get_db),
         redis: Redis = Depends(get_redis)):
     text = job_text(data.job_id, user, db)
-    used = text[:MAX_CHARS]
     question = data.question.strip()
+    used = relevant(text, question) if question else text[:MAX_CHARS]
     if not question and (summary := key_lines(used)):
         return AskOut(answer=summary, quote="", truncated=len(text) > MAX_CHARS)
     task = ASK.format(question=question) if question else SUMMARY
@@ -238,7 +283,10 @@ def translate(data: TranslateIn, user: User = Depends(get_current_user), db: Ses
     text = job_text(data.job_id, user, db)
     if data.target == "vi" and is_vietnamese(text):
         return TranslateOut(translation="Tài liệu này đã là tiếng Việt, không cần dịch.", truncated=False)
-    prompt = f"{wrap(text[:MAX_TRANSLATE_CHARS])}\n\nDịch văn bản trên sang {LANGUAGES[data.target]}. {HINTS[data.target]}"
+    parts = split_parts(text, MAX_TRANSLATE_CHARS)
+    if data.part >= len(parts):
+        raise AppError(404, "NO_SUCH_PART", "Tài liệu không có phần này")
+    prompt = f"{wrap(parts[data.part])}\n\nDịch văn bản trên sang {LANGUAGES[data.target]}. {HINTS[data.target]}"
     try:
         reply = call_model(redis, user, data.job_id, "translate", prompt, TRANSLATE_SYSTEM, TRANSLATE_SCHEMA, 2000)
         translation = str(json.loads(reply)["translation"]).strip()
@@ -246,4 +294,4 @@ def translate(data: TranslateIn, user: User = Depends(get_current_user), db: Ses
         translation = ""
     if not translation:
         raise AppError(503, "AI_BAD_REPLY", "Mô hình trả lời không đúng định dạng, hãy thử lại")
-    return TranslateOut(translation=translation, truncated=len(text) > MAX_TRANSLATE_CHARS)
+    return TranslateOut(translation=translation, truncated=data.part + 1 < len(parts), parts=len(parts))
