@@ -66,6 +66,10 @@ def read(image) -> list[tuple[str, float]]:
     finder, reader = models()
     out = finder(np.array(image), use_cls=False, use_rec=False)
     if out.boxes is None:
+        # nét chì nhạt: không thấy chữ thì tăng tương phản rồi thử lại một lần
+        image = ImageOps.autocontrast(image.convert("L"), 1).convert("RGB")
+        out = finder(np.array(image), use_cls=False, use_rec=False)
+    if out.boxes is None:
         return []
     results = []
     for line in group_lines(out.boxes):
