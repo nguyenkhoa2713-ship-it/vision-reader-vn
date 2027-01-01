@@ -71,6 +71,14 @@ export default function App() {
     return () => { stale = true; clearTimeout(timer); };
   }, [plate, signedIn]);
 
+  // số chỗ còn lại; tài khoản không phải admin thì không lấy được, bỏ qua
+  const [spaces, setSpaces] = useState("");
+  useEffect(() => {
+    if (!signedIn || tab !== "gate" || busy) return;
+    request<{ capacity: number | null; capacity_note: string }>("/parking/dashboard")
+      .then(d => setSpaces(d.capacity ? d.capacity_note : ""), () => setSpaces(""));
+  }, [signedIn, tab, busy]);
+
   const [entry, setEntry] = useState<{ uri?: string; error?: string }>({});
   const entryId = parked?.photos.includes("in") ? parked.id : undefined;
   useEffect(() => {
@@ -159,6 +167,7 @@ export default function App() {
           <TextInput style={[styles.plate, !plate && styles.plateEmpty]} accessibilityLabel="Biển số xe" placeholder="Nhập biển số" placeholderTextColor="#7b859b"
             autoCapitalize="characters" autoCorrect={false} maxLength={12} value={plate} onChangeText={t => setPlate(t.toUpperCase())} />
           {banner}
+          {!!spaces && <Text style={styles.hint}>{spaces}</Text>}
           {parked === null && <Text style={styles.hint}>Biển này chưa có trong bãi</Text>}
           {parked && <View style={styles.parked}>
             <Text style={styles.label}>Đang trong bãi, vào lúc {new Date(parked.time_in).toLocaleString("vi-VN")}</Text>

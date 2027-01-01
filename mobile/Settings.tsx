@@ -13,6 +13,7 @@ const PRICES = [
   ["price_per_block", "Giá mỗi lượt tính tiền (đ)"],
   ["overnight_fee", "Phụ thu qua đêm (đ, 0 = không)"],
   ["daily_max", "Trần mỗi 24 giờ (đ, 0 = không)"],
+  ["capacity", "Sức chứa bãi (số chỗ, 0 = không giới hạn)"],
 ] as const;
 
 const day = (offset: number) => new Date(Date.now() + 7 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);

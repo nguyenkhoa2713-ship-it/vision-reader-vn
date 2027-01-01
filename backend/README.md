@@ -135,3 +135,20 @@ Giá mặc định (10 phút miễn phí, 5.000đ mỗi 4 giờ) chỉ là số 
 - `GET /parking/dashboard`: thống kê lượt xe và doanh thu ngày (admin).
 
 Migration `0007` bổ sung `results.structured_json`. Dockerfile cài font DejaVu để xuất PDF tiếng Việt.
+
+## Sức chứa bãi xe
+
+`PUT /parking/config` nhận thêm `capacity` (số chỗ, 0 là không giới hạn). Đầy thì `entry` trả `PARKING_FULL`; xe vẫn ra được. `GET /parking/dashboard` trả `capacity` và `available_spaces`.
+
+## API Key và webhook
+
+Tạo trong app: Cài đặt → API Key. Mỗi tài khoản tối đa 5 khóa; đổi mật khẩu thì khóa và webhook bị xóa.
+
+Gửi khóa trong header `X-API-Key`, chỉ dùng được cho `POST /files`, `POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/export`.
+
+```bash
+curl -H "X-API-Key: $KEY" -F "file=@anh.png" http://localhost:8000/files
+curl -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"file_id":1,"type":"ocr"}' http://localhost:8000/jobs
+```
+
+Webhook: khi công việc xong hoặc lỗi, máy chủ gửi `{"event":"job.done","job_id":1}` (hoặc `job.failed`) tới địa chỉ `https` công khai đã đăng ký. Bên nhận kiểm tra header `X-Signature` = `sha256=` + HMAC-SHA256 của nguyên phần thân, khóa là mã bí mật hiện lúc đăng ký. Bên nhận lỗi thì thử lại tối đa 3 lần.

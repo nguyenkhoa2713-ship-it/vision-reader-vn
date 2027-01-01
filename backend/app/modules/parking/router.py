@@ -75,6 +75,7 @@ class Config(BaseModel):
     price_per_block: int = Field(ge=0, le=10_000_000)
     overnight_fee: int = Field(0, ge=0, le=10_000_000)
     daily_max: int = Field(0, ge=0, le=10_000_000)
+    capacity: int | None = Field(None, ge=0, le=100_000)  # không gửi thì giữ số cũ
 
 
 class BlockIn(PlateIn):
@@ -163,6 +164,10 @@ def open_session(db: Session, plate: str) -> ParkingSession | None:
         ParkingSession.plate == plate, ParkingSession.time_out.is_(None)).with_for_update())
 
 
+def open_count_of(db: Session) -> int:
+    return db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_out.is_(None))) or 0
+
+
 def already_in() -> AppError:
     return AppError(409, "ALREADY_PARKED", "Xe có biển này đang ở trong bãi")
 
@@ -174,6 +179,14 @@ def entry(data: GateIn, db: Session = Depends(get_db)):
     if block:
         reason = f": {block.reason}" if block.reason else ""
         raise AppError(403, "PLATE_BLOCKED", f"Biển {plate} đang bị chặn{reason}")
+    capacity = config_of(db).capacity
+    if capacity:
+        if db.get_bind().dialect.name == "postgresql":  # hai xe vào cùng lúc phải xếp hàng, không vượt chỗ
+            db.execute(select(func.pg_advisory_xact_lock(func.hashtext("parking_capacity"))))
+        if open_session(db, plate):
+            raise already_in()
+        if open_count_of(db) >= capacity:
+            raise AppError(409, "PARKING_FULL", f"Bãi đã đầy ({capacity} chỗ)")
     session = ParkingSession(plate=plate, time_in=datetime.now(timezone.utc),
                              result_in_id=data.result_id)
     db.add(session)
@@ -292,12 +305,13 @@ def get_photo(side: Literal["in", "out"], session_id: int = Path(ge=1, le=2_147_
 
 @router.get("/dashboard")
 def dashboard(db: Session = Depends(get_db)):
-    """Tong quan bãi xe tu cac luot da ghi nhan; khong uoc tinh suc chua neu chua cau hinh."""
+    """Tổng quan bãi xe từ các lượt đã ghi nhận."""
     now = datetime.now(timezone.utc)
     # "hôm nay" tính theo giờ Việt Nam (UTC+7), đổi về UTC để so với dữ liệu đã lưu
     local = now.astimezone(timezone(timedelta(hours=7)))
     day_start = local.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
-    open_count = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_out.is_(None))) or 0
+    open_count = open_count_of(db)
+    capacity = config_of(db).capacity or None
     unmatched_count = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_in.is_(None))) or 0
     entries_today = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_in >= day_start)) or 0
     exits_today = db.scalar(select(func.count(ParkingSession.id)).where(ParkingSession.time_out >= day_start)) or 0
@@ -309,9 +323,9 @@ def dashboard(db: Session = Depends(get_db)):
         "entries_today": entries_today,
         "exits_today": exits_today,
         "revenue_today": int(revenue_today),
-        "capacity": None,
-        "available_spaces": None,
-        "capacity_note": "Chưa cấu hình sức chứa bãi xe",
+        "capacity": capacity,
+        "available_spaces": max(capacity - open_count, 0) if capacity else None,
+        "capacity_note": f"Còn {max(capacity - open_count, 0)}/{capacity} chỗ" if capacity else "Chưa cấu hình sức chứa bãi xe",
     }
 
 
@@ -322,6 +336,8 @@ def get_config(db: Session = Depends(get_db)):
 
 @router.put("/config", response_model=Config)
 def set_config(data: Config, db: Session = Depends(get_db)):
+    if data.capacity is None:
+        data.capacity = config_of(db).capacity or 0
     db.merge(ParkingConfig(id=1, **data.model_dump()))
     db.commit()
     return data

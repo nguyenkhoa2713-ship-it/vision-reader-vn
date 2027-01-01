@@ -2,7 +2,24 @@
 
 Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra văn bản và dữ liệu dùng được ngay (chữ số, chữ in, chữ viết tay, biển số xe, tài liệu).
 
-> Trạng thái: web và backend đã chạy được các chức năng: nhận dạng chữ in, chữ viết tay (thử nghiệm), chữ số, biển số (ảnh, video), trích xuất giấy tờ, lịch sử, xuất tệp, bãi xe và quản trị. App Android (Expo) đã có bãi xe, quét chữ và lịch sử. Chưa làm: hỏi đáp tài liệu; app chưa đủ chức năng như web. Mục 1 bên dưới là mục tiêu của cả dự án. Cách chạy: xem [mục Chạy nhanh](#chạy-nhanh).
+> Trạng thái: các chức năng ở mục "Đã làm được" bên dưới đã chạy được. Mục 1 đến 6 là mục tiêu và thiết kế ban đầu, có chỗ khác với bản đang chạy. Cách chạy: xem [mục Chạy nhanh](#chạy-nhanh).
+
+## Đã làm được
+
+| Chức năng | Cách làm | Giới hạn |
+|---|---|---|
+| Đọc chữ in, chữ viết tay, chữ số; đọc biển số; trích xuất giấy tờ; lịch sử; xuất tệp | Tesseract, VietOCR, YOLO, regex | Chữ viết tay còn thử nghiệm, hay sai dấu |
+| Hỏi đáp, tóm tắt, dịch Việt/Anh | Ollama chạy tại máy (mặc định `qwen3.5:4b`) | Tài liệu dài chỉ đọc phần đầu; bản dịch cần đối chiếu |
+| Đọc bảng có kẻ khung | OpenCV nắn bảng, Tesseract đọc từng ô | Chưa xử lý ô gộp và bảng không kẻ khung |
+| Tìm con dấu đỏ, xanh | Màu và hình dạng | Logo có thể bị nhận nhầm; không xác định thật giả |
+| Tìm chữ ký | [Conditional-DETR của Tech4Humans](https://huggingface.co/tech4humans/conditional-detr-50-signature-detector) (Apache 2.0) | Có thể nhận nhầm tên viết tay; không xác minh của ai |
+| Bãi xe | Vào/ra, tính phí, vé tháng, chặn biển, sức chứa | Chỉ admin |
+| API Key, webhook | Xem `backend/README.md` | Webhook chỉ gửi mã công việc và trạng thái |
+| Thông báo đọc xong | Dòng báo trong app | Chưa có thông báo đẩy |
+
+Dịch, đọc bảng, tìm con dấu, chữ ký, quản lý API Key và webhook hiện chỉ có trên app (mobile), web chưa có.
+
+Chưa làm: công thức toán, camera IP, giao diện đổi phiên bản model.
 
 ## 1. Chức năng
 
@@ -104,7 +121,7 @@ docs/       use case, thiết kế CSDL
 - Bổ sung dashboard bãi xe và trang web Biển số, Trích xuất, Bãi xe, Quản trị.
 - Giữ PDF kiểm tra ban đầu cùng kế hoạch phát triển trong `docs/`.
 
-### Chạy nhanh
+## Chạy nhanh
 
 ### Backend
 
@@ -116,6 +133,8 @@ docker compose up --build
 ```
 
 API: http://localhost:8000/docs
+
+Lần build đầu phải tải model nên lâu. Hỏi đáp và dịch cần cài [Ollama](https://ollama.com) trên máy chủ, rồi chạy `ollama pull qwen3.5:4b`.
 
 ### Web
 
