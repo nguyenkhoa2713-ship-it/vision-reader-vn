@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, Request, UploadFile
 from PIL import Image
@@ -11,7 +12,7 @@ from redis import Redis
 from app.core.config import settings
 from app.core.errors import AppError
 from app.core.db import get_db
-from app.core.models import Job, Result, User
+from app.core.models import File, Job, Result, User
 from app.modules.auth.deps import get_current_user
 from app.modules.jobs.corrections import latest_corrections
 from app.core.redis import get_redis
@@ -20,6 +21,8 @@ from app.modules.jobs.images import prepare
 from app.modules.jobs.schemas import DIGIT_LOW_CONFIDENCE
 from app.modules.jobs.service import ERROR_MESSAGES
 from app.modules.jobs.types import ModelError
+from app.modules.ocr.engine import pages
+from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
 MAX_PER_MINUTE = 30
@@ -85,3 +88,44 @@ def extract_structured(
     rows[0].structured_json = result
     db.commit()
     return {"job_id": job.id, "result_id": rows[0].id, **result}
+
+
+MAX_TABLE_PAGES = 5
+
+
+class TableData(BaseModel):
+    page: int
+    rows: list[list[str]]
+
+
+class TableOut(BaseModel):
+    tables: list[TableData]
+    truncated: bool  # còn trang hoặc bảng chưa đọc
+
+
+@router.post("/table/{job_id}", response_model=TableOut)
+def table(job_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.get(Job, job_id)
+    if job is None or (job.user_id != user.id and user.role != "admin"):
+        raise AppError(404, "JOB_NOT_FOUND", "Không tìm thấy công việc")
+    if job.status != "done" or job.type not in ("ocr", "ocr_en", "hand"):
+        raise AppError(409, "JOB_NOT_READY", "Chỉ đọc bảng trên công việc đọc chữ đã hoàn tất")
+    path = Path(settings.upload_dir) / db.get(File, job.file_id).path
+    if not path.is_file():
+        raise AppError(404, "FILE_MISSING", "Không còn file gốc")
+    db.close()  # không giữ kết nối database trong lúc đọc
+    tables, cells, truncated = [], 0, False
+    for number, image in enumerate(pages(path), start=1):
+        if number > MAX_TABLE_PAGES:
+            truncated = True
+            break
+        for table, ys, xs in find_grids(image):
+            size = (len(ys) - 1) * (len(xs) - 1)
+            if cells + size > MAX_CELLS:
+                truncated = True
+                continue
+            cells += size
+            tables.append(TableData(page=number, rows=read_grid(table, ys, xs)))
+    if not tables:
+        raise AppError(422, "NO_TABLE", "Không tìm thấy bảng có kẻ khung (hoặc bảng quá lớn)")
+    return TableOut(tables=tables, truncated=truncated)

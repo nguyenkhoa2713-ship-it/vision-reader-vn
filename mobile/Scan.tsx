@@ -5,6 +5,7 @@ import * as ImagePicker from "expo-image-picker";
 import * as Sharing from "expo-sharing";
 import { Reader } from "./Reader";
 import { Ask } from "./Ask";
+import { Table } from "./Table";
 import { downloadImage, request, uploadFile } from "./api";
 
 const TYPES = { ocr: "Chữ in", ocr_en: "Chữ in tiếng Anh", hand: "Chữ viết tay (thử nghiệm)", digit: "Chữ số viết tay" };
@@ -130,6 +131,7 @@ function Card({ item }: { item: Output }) {
     {!!status && <Text style={s.small}>{status}</Text>}
     {!draft && !!text && <Reader key={`doc-${text}`} text={text} />}
     {!draft && item.jobId !== undefined && <Extract key={text} jobId={item.jobId} />}
+    {!draft && item.jobId !== undefined && <Table key={`table-${item.jobId}`} jobId={item.jobId} />}
     {!draft && item.jobId !== undefined && <Ask key={`ask-${text}`} jobId={item.jobId} />}
   </View>;
 }
