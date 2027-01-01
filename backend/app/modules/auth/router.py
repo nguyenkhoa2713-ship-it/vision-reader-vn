@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import Session as LoginSession
-from app.core.models import ApiKey, User
+from app.core.models import ApiKey, User, Webhook
 from app.core.redis import get_redis
 from app.modules.auth.deps import get_current_user, get_token
 from app.modules.auth.security import (DUMMY_HASH, create_token, hash_refresh, hasher,
@@ -163,6 +163,7 @@ def change_password(
     user.password_hash = hasher.hash(data.new_password)
     db.execute(delete(LoginSession).where(LoginSession.user_id == user.id))  # đăng xuất mọi nơi
     db.execute(delete(ApiKey).where(ApiKey.user_id == user.id))  # khóa API cũ cũng mất hiệu lực
+    db.execute(delete(Webhook).where(Webhook.user_id == user.id))
     db.commit()
     redis.delete(key)
     return Response(status_code=204)

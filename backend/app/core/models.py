@@ -184,3 +184,13 @@ class ApiKey(Base):
     prefix: Mapped[str] = mapped_column(String(12))  # để người dùng nhận ra khóa
     key_hash: Mapped[str] = mapped_column(String(64), unique=True)
     created_at: Mapped[datetime] = created_at_column()
+
+
+class Webhook(Base):
+    """Mỗi tài khoản một địa chỉ nhận thông báo. secret dùng để ký nên phải lưu nguyên."""
+
+    __tablename__ = "webhooks"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    url: Mapped[str] = mapped_column(String(500))
+    secret: Mapped[str] = mapped_column(String(64))

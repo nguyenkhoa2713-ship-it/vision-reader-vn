@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { request } from "./api";
 import { ApiKeys } from "./ApiKeys";
+import { Webhook } from "./Webhook";
 
 type Pass = { plate: string; owner: string; start_date: string; end_date: string };
 type Block = { plate: string; reason: string };
@@ -122,7 +123,7 @@ export function Settings() {
         onChangeText={v => setPrice({ ...price, [k]: v })} />)}
       <Action title="Lưu bảng giá" disabled={busy} onPress={savePrice} />
     </> : <Action title="Tải lại" disabled={busy} onPress={() => run(load)} />)}
-    {part === "api" && <ApiKeys />}
+    {part === "api" && <><ApiKeys /><Webhook /></>}
     {(part === "pass" || part === "block") && <>
       <Field label="Biển số" autoCapitalize="characters" maxLength={15} value={plate} onChangeText={v => setPlate(v.toUpperCase())} />
       <Field label={part === "pass" ? "Chủ xe" : "Lý do"} maxLength={part === "pass" ? 100 : 200} value={note} onChangeText={setNote} />

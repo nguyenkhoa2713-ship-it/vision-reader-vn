@@ -9,7 +9,7 @@ from app.core.celery_app import celery
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import File, Job, ModelVersion, Result
-from app.modules.jobs import engines
+from app.modules.jobs import engines, webhook
 
 logger = logging.getLogger("app")
 
@@ -36,10 +36,11 @@ def model_version_id(db, task: str, name: str) -> int:
     return version.id
 
 
-def process(job_id: int, attempt: int, make_session) -> None:
+def process(job_id: int, attempt: int, make_session) -> bool:
+    """Trả True nếu lần chạy này đưa việc tới trạng thái cuối (xong hoặc lỗi)."""
     with make_session() as db:
         if not set_status(db, job_id, attempt, "pending", "processing"):
-            return  # đã hủy, đã xóa hoặc tin nhắn bị gửi trùng
+            return False  # đã hủy, đã xóa hoặc tin nhắn bị gửi trùng
         db.commit()
 
     error = None
@@ -47,7 +48,7 @@ def process(job_id: int, attempt: int, make_session) -> None:
         with make_session() as db:
             job = db.get(Job, job_id)
             if job is None:
-                return
+                return False
             task = job.type
             path = Path(settings.upload_dir) / db.get(File, job.file_id).path
         if not path.is_file():
@@ -56,7 +57,7 @@ def process(job_id: int, attempt: int, make_session) -> None:
 
         with make_session() as db:
             if not set_status(db, job_id, attempt, "processing", "done"):
-                return  # bị hủy trong lúc chạy, bỏ kết quả
+                return False  # bị hủy trong lúc chạy, bỏ kết quả
             version_id = model_version_id(db, task, name)
             db.add_all(
                 Result(job_id=job_id, page=d.page, content=d.content, bbox=d.bbox, time_seconds=d.time_seconds,
@@ -64,7 +65,7 @@ def process(job_id: int, attempt: int, make_session) -> None:
                 for d in detections
             )
             db.commit()
-        return
+        return True
     except engines.ModelError as exc:
         error = exc.code
     except SoftTimeLimitExceeded:
@@ -74,10 +75,24 @@ def process(job_id: int, attempt: int, make_session) -> None:
         error = "PROCESSING_ERROR"
 
     with make_session() as db:
-        set_status(db, job_id, attempt, "processing", "failed", error)
+        changed = set_status(db, job_id, attempt, "processing", "failed", error)
         db.commit()
+    return changed
 
 
 @celery.task(name="run_job", ignore_result=True, soft_time_limit=240, time_limit=300)
 def run_job_task(job_id: int, attempt: int) -> None:
-    process(job_id, attempt, SessionLocal)
+    if process(job_id, attempt, SessionLocal):
+        try:
+            send_webhook_task.apply_async(args=[job_id], retry=False)
+        except Exception:
+            logger.exception("cannot enqueue webhook for job %s", job_id)
+
+
+@celery.task(name="send_webhook", bind=True, ignore_result=True, max_retries=3, soft_time_limit=30)
+def send_webhook_task(self, job_id: int) -> None:
+    try:
+        webhook.deliver(job_id, SessionLocal)
+    except Exception as exc:  # bên nhận lỗi: thử lại sau 10, 20, 40 giây
+        logger.warning("webhook job %s failed: %s", job_id, type(exc).__name__)
+        raise self.retry(countdown=10 * 2 ** self.request.retries)
