@@ -1,6 +1,7 @@
 """Chấm độ đúng ký tự trên bộ ảnh bo_anh/ (nhãn ở bo_anh/nhan.csv: ten_anh,loai,dap_an)."""
 import csv
 import re
+import sys
 import unicodedata
 from collections import defaultdict
 from pathlib import Path
@@ -31,16 +32,20 @@ def accuracy(truth: str, read: str) -> float:
     return max(0.0, 1 - distance(truth, read) / len(truth))
 
 
-def main():
+def main(folder: Path = FOLDER):
+    labels = folder / "nhan.csv"
+    if not labels.is_file():
+        print(f"Không thấy {labels}")
+        return
     totals = defaultdict(list)
-    with open(FOLDER / "nhan.csv", encoding="utf-8-sig", newline="") as file:
+    with open(labels, encoding="utf-8-sig", newline="") as file:
         # Excel ở máy đặt tiếng Việt thường lưu CSV bằng dấu ";"
         delimiter = ";" if ";" in file.readline() else ","
         file.seek(0)
         for row in csv.DictReader(file, delimiter=delimiter):
             name, task = row["ten_anh"].strip(), row["loai"].strip()
             truth = clean(row["dap_an"], task)
-            path = FOLDER / name
+            path = folder / name
             if task not in TYPES or not truth or not path.is_file():
                 print(f"BỎ QUA  {name} (sai loại, thiếu đáp án hoặc thiếu ảnh)")
                 continue
@@ -63,6 +68,8 @@ def main():
                 print(f"      đúng: {truth[:100]}\n      đọc : {read[:100]}")
 
     print("\n=== TỔNG KẾT ===")
+    if not totals:
+        print("Không có ảnh nào được chấm")
     for task, scores in sorted(totals.items()):
         mean = sum(score for score, _, _ in scores) / len(scores)
         exact = sum(ok for _, ok, _ in scores)
@@ -72,4 +79,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(Path(sys.argv[1]) if len(sys.argv) > 1 else FOLDER)
