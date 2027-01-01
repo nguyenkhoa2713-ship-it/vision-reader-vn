@@ -22,6 +22,7 @@ from app.modules.jobs.schemas import DIGIT_LOW_CONFIDENCE
 from app.modules.jobs.service import ERROR_MESSAGES
 from app.modules.jobs.types import ModelError
 from app.modules.ocr.engine import pages
+from app.modules.ocr.seal import MAX_PAGES, MAX_SEALS, color_pages, crop_url, find_seals
 from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -129,3 +130,35 @@ def table(job_id: int, user: User = Depends(get_current_user), db: Session = Dep
     if not tables:
         raise AppError(422, "NO_TABLE", "Không tìm thấy bảng có kẻ khung (hoặc bảng quá lớn)")
     return TableOut(tables=tables, truncated=truncated)
+
+
+class SealData(BaseModel):
+    page: int
+    image: str  # ảnh cắt con dấu, dạng data URL
+
+
+class SealOut(BaseModel):
+    seals: list[SealData]
+    truncated: bool
+
+
+@router.post("/seal/{job_id}", response_model=SealOut)
+def seal(job_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.get(Job, job_id)
+    if job is None or (job.user_id != user.id and user.role != "admin"):
+        raise AppError(404, "JOB_NOT_FOUND", "Không tìm thấy công việc")
+    if job.status != "done" or job.type not in ("ocr", "ocr_en", "hand"):
+        raise AppError(409, "JOB_NOT_READY", "Chỉ tìm con dấu trên công việc đọc chữ đã hoàn tất")
+    path = Path(settings.upload_dir) / db.get(File, job.file_id).path
+    if not path.is_file():
+        raise AppError(404, "FILE_MISSING", "Không còn file gốc")
+    db.close()
+    seals, truncated = [], False
+    for number, image in enumerate(color_pages(path), start=1):
+        if number > MAX_PAGES or len(seals) >= MAX_SEALS:
+            truncated = True
+            break
+        found = find_seals(image)
+        truncated = truncated or len(found) > MAX_SEALS - len(seals)
+        seals += [SealData(page=number, image=crop_url(image, box)) for box in found[:MAX_SEALS - len(seals)]]
+    return SealOut(seals=seals, truncated=truncated)
