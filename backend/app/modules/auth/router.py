@@ -63,7 +63,11 @@ def check_attempts(redis: Redis, key: str, limit: int = MAX_FAILS) -> None:
 
 
 @router.post("/register", response_model=UserOut, status_code=201)
-def register(data: Credentials, db: Session = Depends(get_db)):
+def register(data: Credentials, request: Request,
+             db: Session = Depends(get_db), redis: Redis = Depends(get_redis)):
+    # chặn script tạo tài khoản hàng loạt; sau proxy thì mọi người chung một IP
+    ip = request.client.host if request.client else "unknown"
+    check_attempts(redis, f"register_ip:{ip}", MAX_IP_ATTEMPTS)
     user = User(email=data.email.lower(), password_hash=hasher.hash(data.password))
     db.add(user)
     try:
