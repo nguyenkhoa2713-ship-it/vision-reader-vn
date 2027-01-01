@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { request } from "./api";
+import { ApiKeys } from "./ApiKeys";
 
 type Pass = { plate: string; owner: string; start_date: string; end_date: string };
 type Block = { plate: string; reason: string };
@@ -36,7 +37,7 @@ function Action({ title, onPress, disabled, danger }: { title: string; onPress: 
 }
 
 export function Settings() {
-  const [part, setPart] = useState<"price" | "pass" | "block">("price");
+  const [part, setPart] = useState<"price" | "pass" | "block" | "api">("price");
   const [price, setPrice] = useState<Record<string, string>>();
   const [passes, setPasses] = useState<Pass[]>([]);
   const [blocks, setBlocks] = useState<Block[]>([]);
@@ -109,7 +110,7 @@ export function Settings() {
 
   return <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
     <View style={s.chips}>
-      {([["price", "Bảng giá"], ["pass", "Vé tháng"], ["block", "Chặn biển"]] as const).map(([key, label]) =>
+      {([["price", "Bảng giá"], ["pass", "Vé tháng"], ["block", "Chặn biển"], ["api", "API Key"]] as const).map(([key, label]) =>
         <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: part === key }} style={[s.chip, part === key && s.chipOn]}
           onPress={() => { setPart(key); setPlate(""); setNote(""); setStatus(""); setAsking(""); }}>
           <Text style={[s.label, part === key && s.chipOnText]}>{label}</Text>
@@ -121,7 +122,8 @@ export function Settings() {
         onChangeText={v => setPrice({ ...price, [k]: v })} />)}
       <Action title="Lưu bảng giá" disabled={busy} onPress={savePrice} />
     </> : <Action title="Tải lại" disabled={busy} onPress={() => run(load)} />)}
-    {part !== "price" && <>
+    {part === "api" && <ApiKeys />}
+    {(part === "pass" || part === "block") && <>
       <Field label="Biển số" autoCapitalize="characters" maxLength={15} value={plate} onChangeText={v => setPlate(v.toUpperCase())} />
       <Field label={part === "pass" ? "Chủ xe" : "Lý do"} maxLength={part === "pass" ? 100 : 200} value={note} onChangeText={setNote} />
     </>}

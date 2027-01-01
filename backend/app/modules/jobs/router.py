@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import Correction, Job, Result, User
-from app.modules.auth.deps import get_current_user
+from app.modules.auth.deps import get_api_user, get_current_user
 from app.modules.jobs import service
 from app.modules.jobs.corrections import latest_corrections
 from app.modules.jobs.schemas import DIGIT_LOW_CONFIDENCE, LOW_CONFIDENCE, JobCreate, JobOut, ResultOut
@@ -69,7 +69,7 @@ def send(db: Session, job: Job) -> None:
 
 @router.post("", response_model=JobOut, status_code=201)
 def create_job(data: JobCreate, response: Response,
-               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+               user: User = Depends(get_api_user), db: Session = Depends(get_db)):
     service.expire_stale(db, user.id)
     file = service.lock_file(db, data.file_id, user.id)
     if file is None:
@@ -91,7 +91,7 @@ def create_job(data: JobCreate, response: Response,
 
 
 @router.get("/{job_id}", response_model=JobOut)
-def get_job(job_id: int = JobId, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def get_job(job_id: int = JobId, user: User = Depends(get_api_user), db: Session = Depends(get_db)):
     service.expire_stale(db, user.id)
     job = db.get(Job, job_id)
     # Admin được xem của người khác; người thường nhận 404 để không lộ mã nào tồn tại
@@ -133,7 +133,7 @@ def retry_job(job_id: int = JobId, user: User = Depends(get_current_user), db: S
 
 @router.get("/{job_id}/export")
 def export_job(format: Literal["txt", "docx", "csv", "xlsx", "pdf"] = "txt", job_id: int = JobId,
-               user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+               user: User = Depends(get_api_user), db: Session = Depends(get_db)):
     from app.modules.jobs import export
 
     job = own_job(db, job_id, user)

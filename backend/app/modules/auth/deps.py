@@ -1,13 +1,16 @@
 """Dùng ở mọi API cần đăng nhập: get_current_user, require_admin."""
+import hashlib
+
 import jwt
 from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from redis import Redis
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
 from app.core.errors import AppError
-from app.core.models import User
+from app.core.models import ApiKey, User
 from app.core.redis import get_redis
 from app.modules.auth.security import decode_token, fingerprint
 
@@ -36,6 +39,32 @@ def get_current_user(token: dict = Depends(get_token), db: Session = Depends(get
         raise INVALID
     if user.status != "active":
         raise AppError(403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa")
+    return user
+
+
+api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def hash_key(key: str) -> str:
+    return hashlib.sha256(key.encode()).hexdigest()  # khóa ngẫu nhiên 256 bit nên không cần băm chậm
+
+
+def get_api_user(
+    key: str | None = Depends(api_key_header),
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    redis: Redis = Depends(get_redis),
+    db: Session = Depends(get_db),
+) -> User:
+    """Chỉ dùng cho API gửi file và lấy kết quả: nhận khóa API hoặc phiên đăng nhập."""
+    if key is None:
+        return get_current_user(get_token(credentials, redis), db)
+    user = db.scalar(select(User).join(ApiKey, ApiKey.user_id == User.id).where(ApiKey.key_hash == hash_key(key)))
+    if user is None:
+        raise AppError(401, "INVALID_API_KEY", "Khóa API không đúng hoặc đã bị thu hồi")
+    if user.status != "active":
+        raise AppError(403, "ACCOUNT_LOCKED", "Tài khoản đã bị khóa")
+    db.expunge(user)
+    user.role = "user"  # khóa API không bao giờ có quyền quản trị
     return user
 
 

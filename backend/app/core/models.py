@@ -171,3 +171,16 @@ class ParkingConfig(Base):
     price_per_block: Mapped[int]
     overnight_fee: Mapped[int] = mapped_column(default=0, server_default="0")  # 0: không phụ thu
     daily_max: Mapped[int] = mapped_column(default=0, server_default="0")  # 0: không giới hạn
+
+
+class ApiKey(Base):
+    """Khóa cho hệ thống khác gọi API. Chỉ lưu mã băm, khóa gốc hiện đúng một lần lúc tạo."""
+
+    __tablename__ = "api_keys"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(50))
+    prefix: Mapped[str] = mapped_column(String(12))  # để người dùng nhận ra khóa
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = created_at_column()

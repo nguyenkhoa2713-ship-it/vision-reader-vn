@@ -23,6 +23,7 @@ from app.modules.jobs.service import ERROR_MESSAGES
 from app.modules.jobs.types import ModelError
 from app.modules.ocr.engine import pages
 from app.modules.ocr.seal import MAX_PAGES, MAX_SEALS, color_pages, crop_url, find_seals
+from app.modules.ocr.signature import find_signatures
 from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid
 
 router = APIRouter(prefix="/ocr", tags=["ocr"])
@@ -134,6 +135,7 @@ def table(job_id: int, user: User = Depends(get_current_user), db: Session = Dep
 
 class SealData(BaseModel):
     page: int
+    color: str
     image: str  # ảnh cắt con dấu, dạng data URL
 
 
@@ -160,5 +162,38 @@ def seal(job_id: int, user: User = Depends(get_current_user), db: Session = Depe
             break
         found = find_seals(image)
         truncated = truncated or len(found) > MAX_SEALS - len(seals)
-        seals += [SealData(page=number, image=crop_url(image, box)) for box in found[:MAX_SEALS - len(seals)]]
+        seals += [SealData(page=number, color=box[4], image=crop_url(image, box)) for box in found[:MAX_SEALS - len(seals)]]
     return SealOut(seals=seals, truncated=truncated)
+
+
+class SignatureData(BaseModel):
+    page: int
+    image: str
+
+
+class SignatureOut(BaseModel):
+    signatures: list[SignatureData]
+    truncated: bool
+
+
+@router.post("/signature/{job_id}", response_model=SignatureOut)
+def signature(job_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    job = db.get(Job, job_id)
+    if job is None or (job.user_id != user.id and user.role != "admin"):
+        raise AppError(404, "JOB_NOT_FOUND", "Không tìm thấy công việc")
+    if job.status != "done" or job.type not in ("ocr", "ocr_en", "hand"):
+        raise AppError(409, "JOB_NOT_READY", "Chỉ tìm chữ ký trên công việc đọc chữ đã hoàn tất")
+    path = Path(settings.upload_dir) / db.get(File, job.file_id).path
+    if not path.is_file():
+        raise AppError(404, "FILE_MISSING", "Không còn file gốc")
+    db.close()
+    found, truncated = [], False
+    try:
+        for number, image in enumerate(color_pages(path), start=1):
+            if number > MAX_PAGES:
+                truncated = True
+                break
+            found += [SignatureData(page=number, image=crop_url(image, box)) for box in find_signatures(image)]
+    except ModelError:
+        raise AppError(503, "MODEL_NOT_AVAILABLE", "Máy chủ chưa có mô hình tìm chữ ký")
+    return SignatureOut(signatures=found[:10], truncated=truncated or len(found) > 10)

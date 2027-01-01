@@ -13,7 +13,7 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import File, User
-from app.modules.auth.deps import get_current_user
+from app.modules.auth.deps import get_api_user, get_current_user
 from app.modules.files.validation import MP4, FileKind, inspect_file, inspect_video
 
 router = APIRouter(prefix="/files", tags=["files"])
@@ -37,7 +37,7 @@ def clean_name(name: str | None) -> str:
 @router.post("", response_model=FileOut, status_code=201)
 def upload_file(
     file: UploadFile,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_api_user),
     db: Session = Depends(get_db),
 ):
     max_bytes = settings.max_upload_mb * 1024 * 1024

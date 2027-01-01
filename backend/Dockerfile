@@ -10,4 +10,8 @@ RUN pip install --no-cache-dir einops==0.2.0 gdown==4.4.0 pyyaml requests tqdm \
     && pip install --no-cache-dir --no-deps vietocr==0.3.13
 COPY tai_vietocr.py /tmp/
 RUN python /tmp/tai_vietocr.py
+# Tìm chữ ký: thư viện và mô hình tải sẵn
+RUN pip install --no-cache-dir transformers==4.57.6 timm==1.0.28
+COPY tai_chuky.py /tmp/
+RUN python /tmp/tai_chuky.py
 COPY . .
