@@ -1,12 +1,15 @@
 """Tóm tắt, hỏi đáp và dịch chữ đã đọc, dùng mô hình chạy tại máy (Ollama)."""
 import json
+import logging
 import re
+import time
 import unicodedata
 from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from redis import Redis
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -14,10 +17,14 @@ from app.core.config import settings
 from app.core.db import get_db
 from app.core.errors import AppError
 from app.core.models import Job, Result, User
+from app.core.redis import get_redis
 from app.modules.auth.deps import get_current_user
 from app.modules.jobs.corrections import latest_corrections
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+logger = logging.getLogger("app")
+MAX_CALLS = 10  # số lần gọi mô hình của một tài khoản trong CALL_WINDOW giây
+CALL_WINDOW = 60
 MAX_CHARS = 8000  # dài hơn thì mô hình nhỏ dễ quên đầu văn bản
 MAX_TRANSLATE_CHARS = 2500  # bản dịch dài ngang bản gốc, dài hơn dễ quá thời gian chờ
 SCHEMA = {
@@ -154,6 +161,29 @@ def money_mismatch(lines: list[str]) -> bool:
     return max(subtotal - voucher, 0) != total
 
 
+def wrap(text: str) -> str:
+    """Đặt văn bản vào thẻ <van_ban>. Thẻ giả trong tài liệu bị vô hiệu để không thoát ra ngoài được."""
+    safe = re.sub(r"<(?=\s*/?\s*van_ban)", "‹", text, flags=re.IGNORECASE)
+    return f"<van_ban>\n{safe}\n</van_ban>"
+
+
+def call_model(redis: Redis, user: User, job_id: int, action: str, *args) -> str:
+    """Giới hạn số lần gọi rồi mới gọi mô hình. Log không chứa nội dung tài liệu hay câu hỏi."""
+    key = f"ai_calls:{user.id}"
+    redis.set(key, 0, ex=CALL_WINDOW, nx=True)
+    if redis.incr(key) > MAX_CALLS:
+        logger.warning("ai %s user=%s job=%s bi chan vi goi qua nhieu", action, user.id, job_id)
+        raise AppError(429, "AI_TOO_MANY", "Bạn dùng AI quá nhanh, hãy đợi một phút rồi thử lại.")
+    start, status = time.perf_counter(), "loi"
+    try:
+        reply = chat(*args)
+        status = "ok"
+        return reply
+    finally:
+        logger.info("ai %s user=%s job=%s %s %.0fms", action, user.id, job_id, status,
+                    (time.perf_counter() - start) * 1000)
+
+
 def plain(text: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split()).casefold()
 
@@ -176,7 +206,8 @@ def job_text(job_id: int, user: User, db: Session) -> str:
 
 
 @router.post("/ask", response_model=AskOut)
-def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+        redis: Redis = Depends(get_redis)):
     text = job_text(data.job_id, user, db)
     used = text[:MAX_CHARS]
     question = data.question.strip()
@@ -184,7 +215,7 @@ def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depen
         return AskOut(answer=summary, quote="", truncated=len(text) > MAX_CHARS)
     task = ASK.format(question=question) if question else SUMMARY
     try:
-        reply = json.loads(chat(f"<van_ban>\n{used}\n</van_ban>\n\n{task}"))
+        reply = json.loads(call_model(redis, user, data.job_id, "ask", f"{wrap(used)}\n\n{task}"))
         answer, quote = str(reply["answer"]).strip(), str(reply.get("quote") or "").strip()
         if not answer and question:
             answer, quote = "Không thấy trong tài liệu", ""
@@ -202,13 +233,15 @@ def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depen
 
 
 @router.post("/translate", response_model=TranslateOut)
-def translate(data: TranslateIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def translate(data: TranslateIn, user: User = Depends(get_current_user), db: Session = Depends(get_db),
+              redis: Redis = Depends(get_redis)):
     text = job_text(data.job_id, user, db)
     if data.target == "vi" and is_vietnamese(text):
         return TranslateOut(translation="Tài liệu này đã là tiếng Việt, không cần dịch.", truncated=False)
-    prompt = f"<van_ban>\n{text[:MAX_TRANSLATE_CHARS]}\n</van_ban>\n\nDịch văn bản trên sang {LANGUAGES[data.target]}. {HINTS[data.target]}"
+    prompt = f"{wrap(text[:MAX_TRANSLATE_CHARS])}\n\nDịch văn bản trên sang {LANGUAGES[data.target]}. {HINTS[data.target]}"
     try:
-        translation = str(json.loads(chat(prompt, TRANSLATE_SYSTEM, TRANSLATE_SCHEMA, 2000))["translation"]).strip()
+        reply = call_model(redis, user, data.job_id, "translate", prompt, TRANSLATE_SYSTEM, TRANSLATE_SCHEMA, 2000)
+        translation = str(json.loads(reply)["translation"]).strip()
     except (ValueError, KeyError, TypeError):
         translation = ""
     if not translation:
