@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Segmented } from "./ui";
+import { c } from "./theme";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { request } from "./api";
 import { ApiKeys } from "./ApiKeys";
@@ -111,13 +113,8 @@ export function Settings() {
     : <Text style={s.small}>Danh sách đang trống.</Text>;
 
   return <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
-    <View style={s.chips}>
-      {([["price", "Bảng giá"], ["pass", "Vé tháng"], ["block", "Chặn biển"], ["api", "API Key"]] as const).map(([key, label]) =>
-        <Pressable key={key} accessibilityRole="button" accessibilityState={{ selected: part === key }} style={[s.chip, part === key && s.chipOn]}
-          onPress={() => { setPart(key); setPlate(""); setNote(""); setStatus(""); setAsking(""); }}>
-          <Text style={[s.label, part === key && s.chipOnText]}>{label}</Text>
-        </Pressable>)}
-    </View>
+    <Segmented options={[["price", "Bảng giá"], ["pass", "Vé tháng"], ["block", "Chặn biển"], ["api", "API Key"]] as const} value={part}
+      onChange={key => { setPart(key); setPlate(""); setNote(""); setStatus(""); setAsking(""); }} />
     {!!status && <Text style={s.status} accessibilityLiveRegion="polite">{status}</Text>}
     {part === "price" && (price ? <>
       {PRICES.map(([k, label]) => <Field key={k} label={label} keyboardType="number-pad" value={price[k]}
@@ -145,20 +142,20 @@ export function Settings() {
 const s = StyleSheet.create({
   body: { padding: 20, gap: 14 },
   chips: { flexDirection: "row", gap: 8 },
-  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8", backgroundColor: "#fff" },
-  chipOn: { backgroundColor: "#1d4ed8" },
-  chipOnText: { color: "#fff" },
+  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.blue, backgroundColor: c.surface },
+  chipOn: { backgroundColor: c.blue },
+  chipOnText: { color: c.surface },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: "600", color: "#13203c" },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 14, fontSize: 16, color: "#13203c" },
-  button: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, backgroundColor: "#1d4ed8" },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  label: { fontSize: 14, fontWeight: "600", color: c.ink },
+  input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 14, fontSize: 16, color: c.ink },
+  button: { minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, backgroundColor: c.blue },
+  buttonText: { color: c.surface, fontSize: 16, fontWeight: "700" },
   danger: { backgroundColor: "#fbdcda" },
   dangerText: { color: "#8f1d14" },
   off: { opacity: 0.5 },
-  status: { fontSize: 16, color: "#13203c" },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: "#fff", borderRadius: 10, padding: 12 },
+  status: { fontSize: 16, color: c.ink },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: c.surface, borderRadius: 10, padding: 12 },
   grow: { flex: 1 },
-  plate: { fontSize: 18, fontWeight: "800", color: "#111827" },
-  small: { fontSize: 14, color: "#56617a" },
+  plate: { fontSize: 18, fontWeight: "800", color: c.black },
+  small: { fontSize: 14, color: c.muted },
 });

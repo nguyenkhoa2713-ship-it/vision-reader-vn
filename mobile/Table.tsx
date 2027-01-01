@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { c } from "./theme";
 import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { request } from "./api";
 
@@ -25,7 +26,7 @@ export function Table({ jobId }: { jobId: number }) {
 
   return <View style={s.box}>
     {button("Đọc bảng", read)}
-    {busy && <ActivityIndicator color="#1d4ed8" />}
+    {busy && <ActivityIndicator color={c.blue} />}
     {!!error && <Text style={s.warn}>{error}</Text>}
     {data?.tables.map((table, n) => <View key={n} style={s.box}>
       <Text style={s.title}>Bảng {n + 1} (trang {table.page})</Text>
@@ -46,9 +47,9 @@ export function Table({ jobId }: { jobId: number }) {
 const s = StyleSheet.create({
   box: { gap: 8 },
   row: { flexDirection: "row" },
-  cell: { width: 120, padding: 6, borderWidth: 0.5, borderColor: "#aab2c2", fontSize: 14, color: "#13203c" },
-  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8" },
-  label: { fontSize: 14, fontWeight: "600", color: "#1d4ed8" },
-  title: { fontSize: 14, fontWeight: "600", color: "#13203c" },
-  warn: { fontSize: 14, color: "#7a5200" },
+  cell: { width: 120, padding: 6, borderWidth: 0.5, borderColor: c.field, fontSize: 14, color: c.ink },
+  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue },
+  label: { fontSize: 14, fontWeight: "600", color: c.blue },
+  title: { fontSize: 14, fontWeight: "600", color: c.ink },
+  warn: { fontSize: 14, color: c.warnText },
 });

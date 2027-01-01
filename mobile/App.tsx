@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { c } from "./theme";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Pressable, ScrollView, StatusBar, StyleSheet, Text, TextInput, type TextInputProps, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
@@ -34,7 +35,7 @@ function Button({ title, onPress, disabled, dark }: { title: string; onPress: ()
 function Field({ label, ...props }: TextInputProps & { label: string }) {
   return <View style={styles.field}>
     <Text style={styles.label}>{label}</Text>
-    <TextInput style={styles.input} accessibilityLabel={label} placeholderTextColor="#7b859b" autoCapitalize="none" autoCorrect={false} {...props} />
+    <TextInput style={styles.input} accessibilityLabel={label} placeholderTextColor={c.hint} autoCapitalize="none" autoCorrect={false} {...props} />
   </View>;
 }
 
@@ -138,7 +139,7 @@ export default function App() {
     return failed || (action === "exit" && !row.time_in) ? warn(done + failed) : ok(done);
   });
 
-  const banner = busy ? <View style={styles.busy}><ActivityIndicator color="#1d4ed8" /><Text style={styles.noteText}>Đang xử lý…</Text></View>
+  const banner = busy ? <View style={styles.busy}><ActivityIndicator color={c.blue} /><Text style={styles.noteText}>Đang xử lý…</Text></View>
     : note && <View style={[styles.note, styles[note.tone]]} accessibilityLiveRegion="polite"><Text style={styles.noteText}>{note.text}</Text></View>;
 
   return <SafeAreaProvider><SafeAreaView style={styles.screen}>
@@ -153,6 +154,7 @@ export default function App() {
       {signedIn && tab === "settings" && <Settings />}
       <ScrollView style={signedIn && tab !== "gate" && styles.hidden} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
         {!signedIn ? <>
+          <Text style={styles.hint}>Đăng nhập để dùng cổng bãi xe và quét chữ.</Text>
           <Field label="Địa chỉ máy chủ" placeholder="https://….trycloudflare.com" keyboardType="url" value={server} onChangeText={setServer} />
           <Field label="Email" keyboardType="email-address" value={email} onChangeText={setEmail} />
           <Field label="Mật khẩu" secureTextEntry value={password} onChangeText={setPassword} />
@@ -164,8 +166,9 @@ export default function App() {
             {[styles.tl, styles.tr, styles.bl, styles.br].map((corner, i) => <View key={i} style={[styles.corner, corner]} />)}
           </Pressable>
           {!!photo && <Text style={styles.hint}>Chạm vào ảnh để chụp lại</Text>}
-          <TextInput style={[styles.plate, !plate && styles.plateEmpty]} accessibilityLabel="Biển số xe" placeholder="Nhập biển số" placeholderTextColor="#7b859b"
+          <TextInput style={[styles.plate, !plate && styles.plateEmpty]} accessibilityLabel="Biển số xe" placeholder="Nhập biển số" placeholderTextColor={c.hint}
             autoCapitalize="characters" autoCorrect={false} maxLength={12} value={plate} onChangeText={t => setPlate(t.toUpperCase())} />
+          {!plate && <Text style={styles.hint}>Chụp hoặc gõ biển số để bật nút Xe vào, Xe ra.</Text>}
           {banner}
           {!!spaces && <Text style={styles.hint}>{spaces}</Text>}
           {parked === null && <Text style={styles.hint}>Biển này chưa có trong bãi</Text>}
@@ -190,7 +193,7 @@ export default function App() {
       </Pressable>}
       {signedIn && <View style={styles.tabs}>
         {([["gate", "Bãi xe"], ["scan", "Quét chữ"], ["history", "Lịch sử"], ["settings", "Cài đặt"]] as const).map(([key, label]) =>
-          <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} style={styles.tab} onPress={() => setTab(key)}>
+          <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: tab === key }} style={[styles.tab, tab === key && styles.tabActive]} onPress={() => setTab(key)}>
             <Text style={[styles.tabText, tab === key && styles.tabOn]}>{label}</Text>
           </Pressable>)}
       </View>}
@@ -198,47 +201,48 @@ export default function App() {
   </SafeAreaView></SafeAreaProvider>;
 }
 
-const corner = { position: "absolute", width: 32, height: 32, borderColor: "#f2b400" } as const;
+const corner = { position: "absolute", width: 32, height: 32, borderColor: c.mark } as const;
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#eef1f4" },
-  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 14, backgroundColor: "#fff" },
-  title: { fontSize: 22, fontWeight: "700", color: "#13203c" },
-  link: { fontSize: 15, fontWeight: "600", color: "#1d4ed8" },
+  screen: { flex: 1, backgroundColor: c.paper },
+  header: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 16, backgroundColor: c.ink },
+  title: { fontSize: 22, fontWeight: "700", color: c.surface },
+  link: { fontSize: 15, fontWeight: "600", color: c.mark },
   body: { padding: 20, gap: 16 },
   hidden: { display: "none" },
-  toast: { marginHorizontal: 12, marginBottom: 8, padding: 14, borderRadius: 10, backgroundColor: "#13203c" },
-  toastText: { color: "#fff", fontSize: 15, fontWeight: "600" },
-  tabs: { flexDirection: "row", backgroundColor: "#fff", borderTopWidth: 1, borderColor: "#d5dae2" },
-  tab: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center" },
-  tabText: { fontSize: 15, color: "#56617a" },
-  tabOn: { color: "#1d4ed8", fontWeight: "700" },
+  toast: { marginHorizontal: 12, marginBottom: 8, padding: 14, borderRadius: 10, backgroundColor: c.ink },
+  toastText: { color: c.surface, fontSize: 15, fontWeight: "600" },
+  tabs: { flexDirection: "row", backgroundColor: c.surface, borderTopWidth: 1, borderColor: c.line },
+  tab: { flex: 1, minHeight: 58, alignItems: "center", justifyContent: "center", borderTopWidth: 4, borderColor: "transparent" },
+  tabText: { fontSize: 15, color: c.muted },
+  tabOn: { color: c.ink, fontWeight: "700" },
+  tabActive: { borderColor: c.mark },
   field: { gap: 6 },
-  label: { fontSize: 14, fontWeight: "600", color: "#13203c" },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 14, fontSize: 16, color: "#13203c" },
-  finder: { aspectRatio: 4 / 3, backgroundColor: "#fff", alignItems: "center", justifyContent: "center" },
-  finderText: { fontSize: 18, fontWeight: "600", color: "#1d4ed8" },
+  label: { fontSize: 14, fontWeight: "600", color: c.ink },
+  input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 14, fontSize: 16, color: c.ink },
+  finder: { aspectRatio: 4 / 3, backgroundColor: c.surface, alignItems: "center", justifyContent: "center" },
+  finderText: { fontSize: 18, fontWeight: "600", color: c.blue },
   corner,
   tl: { top: 0, left: 0, borderTopWidth: 4, borderLeftWidth: 4 },
   tr: { top: 0, right: 0, borderTopWidth: 4, borderRightWidth: 4 },
   bl: { bottom: 0, left: 0, borderBottomWidth: 4, borderLeftWidth: 4 },
   br: { bottom: 0, right: 0, borderBottomWidth: 4, borderRightWidth: 4 },
-  hint: { textAlign: "center", color: "#56617a" },
-  plate: { backgroundColor: "#fff", borderWidth: 3, borderColor: "#111827", borderRadius: 10, paddingVertical: 10, fontSize: 36, fontWeight: "800", letterSpacing: 2, textAlign: "center", color: "#111827" },
+  hint: { textAlign: "center", color: c.muted },
+  plate: { backgroundColor: c.surface, borderWidth: 3, borderColor: c.black, borderRadius: 10, paddingVertical: 10, fontSize: 36, fontWeight: "800", letterSpacing: 2, textAlign: "center", color: c.black },
   plateEmpty: { fontSize: 20, fontWeight: "500", letterSpacing: 0, paddingVertical: 22 },
-  parked: { backgroundColor: "#fff", borderRadius: 10, padding: 12, gap: 10 },
-  entryPhoto: { aspectRatio: 4 / 3, backgroundColor: "#d5dae2", borderRadius: 8 },
+  parked: { backgroundColor: c.surface, borderRadius: 10, padding: 12, gap: 10 },
+  entryPhoto: { aspectRatio: 4 / 3, backgroundColor: c.line, borderRadius: 8 },
   note: { borderRadius: 10, padding: 14 },
   ok: { backgroundColor: "#dcf3e3" },
   warn: { backgroundColor: "#fdf0c8" },
   error: { backgroundColor: "#fbdcda" },
   busy: { flexDirection: "row", gap: 10, padding: 14 },
-  noteText: { fontSize: 16, color: "#13203c", flexShrink: 1 },
+  noteText: { fontSize: 16, color: c.ink, flexShrink: 1 },
   actions: { flexDirection: "row", gap: 12, paddingHorizontal: 20, paddingVertical: 12 },
   buttonWrap: { flex: 1, borderRadius: 12, overflow: "hidden" },
-  button: { minHeight: 60, alignItems: "center", justifyContent: "center", backgroundColor: "#1d4ed8" },
-  dark: { backgroundColor: "#13203c" },
-  off: { backgroundColor: "#d5dae2" },
-  buttonText: { color: "#fff", fontSize: 19, fontWeight: "700" },
+  button: { minHeight: 60, alignItems: "center", justifyContent: "center", backgroundColor: c.blue },
+  dark: { backgroundColor: c.ink },
+  off: { backgroundColor: c.line },
+  buttonText: { color: c.surface, fontSize: 19, fontWeight: "700" },
   offText: { color: "#5f6a82" },
 });

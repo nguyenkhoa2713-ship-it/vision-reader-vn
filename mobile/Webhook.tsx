@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { c } from "./theme";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { request } from "./api";
 
@@ -47,13 +48,13 @@ export function Webhook() {
 
 const s = StyleSheet.create({
   box: { gap: 14 },
-  title: { fontSize: 18, fontWeight: "800", color: "#111827" },
-  input: { backgroundColor: "#fff", borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 14, fontSize: 16, color: "#13203c" },
-  button: { minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#1d4ed8" },
-  buttonText: { color: "#fff", fontSize: 16, fontWeight: "700" },
+  title: { fontSize: 18, fontWeight: "800", color: c.black },
+  input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 14, fontSize: 16, color: c.ink },
+  button: { minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: c.blue },
+  buttonText: { color: c.surface, fontSize: 16, fontWeight: "700" },
   off: { opacity: 0.5 },
-  small: { fontSize: 14, color: "#56617a" },
-  secret: { fontSize: 15, color: "#111827" },
+  small: { fontSize: 14, color: c.muted },
+  secret: { fontSize: 15, color: c.black },
   danger: { minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#fbdcda" },
   error: { fontSize: 14, color: "#8f1d14" },
 });

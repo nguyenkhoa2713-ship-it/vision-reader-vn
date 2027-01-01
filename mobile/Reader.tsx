@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { c } from "./theme";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as Speech from "expo-speech";
 
@@ -67,7 +68,7 @@ export function Reader({ text }: { text: string }) {
 
 const s = StyleSheet.create({
   box: { gap: 8, alignItems: "flex-start" },
-  kind: { fontSize: 14, color: "#13203c" },
-  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8" },
-  label: { fontSize: 14, fontWeight: "600", color: "#1d4ed8" },
+  kind: { fontSize: 14, color: c.ink },
+  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.blue },
+  label: { fontSize: 14, fontWeight: "600", color: c.blue },
 });

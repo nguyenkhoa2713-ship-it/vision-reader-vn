@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { Segmented } from "./ui";
+import { c } from "./theme";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { request } from "./api";
 import { History as TextHistory } from "./Scan";
@@ -49,13 +51,12 @@ export function History() {
   const [state, setState] = useState<State>("open");
 
   return <View style={s.screen}>
-    <View style={s.bar}>
-      <Chip title="Bãi xe" on={kind === "parking"} onPress={() => setKind("parking")} />
-      <Chip title="Quét chữ" on={kind === "text"} onPress={() => setKind("text")} />
-    </View>
-    {kind === "parking" && <View style={s.bar}>
-      {(Object.keys(STATES) as State[]).map(key => <Chip key={key} title={STATES[key]} on={state === key} onPress={() => setState(key)} />)}
-    </View>}
+    <View style={s.bar}><View style={{ flex: 1 }}>
+      <Segmented options={[["parking", "Bãi xe"], ["text", "Quét chữ"]] as const} value={kind} onChange={setKind} />
+    </View></View>
+    {kind === "parking" && <View style={s.bar}><View style={{ flex: 1 }}>
+      <Segmented options={Object.entries(STATES) as [State, string][]} value={state} onChange={setState} />
+    </View></View>}
     {kind === "text" ? <TextHistory /> : <Sessions key={state} state={state} />}
   </View>;
 }
@@ -64,11 +65,11 @@ const s = StyleSheet.create({
   screen: { flex: 1 },
   bar: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 20, paddingTop: 12 },
   body: { padding: 20, gap: 14 },
-  chip: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8", backgroundColor: "#fff" },
-  chipOn: { backgroundColor: "#1d4ed8" },
-  chipText: { fontSize: 15, fontWeight: "600", color: "#1d4ed8" },
-  chipTextOn: { color: "#fff" },
-  card: { backgroundColor: "#fff", borderRadius: 10, padding: 14, gap: 4 },
-  plate: { fontSize: 24, fontWeight: "800", color: "#111827" },
-  text: { fontSize: 16, color: "#13203c" },
+  chip: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue, backgroundColor: c.surface },
+  chipOn: { backgroundColor: c.blue },
+  chipText: { fontSize: 15, fontWeight: "600", color: c.blue },
+  chipTextOn: { color: c.surface },
+  card: { backgroundColor: c.surface, borderRadius: 10, padding: 14, gap: 4 },
+  plate: { fontSize: 24, fontWeight: "800", color: c.black },
+  text: { fontSize: 16, color: c.ink },
 });

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { c } from "./theme";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { request } from "./api";
 
@@ -72,7 +73,7 @@ export function Ask({ jobId }: { jobId: number }) {
   return <View style={s.box}>
     <Text style={s.small}>Hỏi đáp và dịch tài liệu (AI chạy trên máy chủ)</Text>
     <TextInput style={s.input} value={question} onChangeText={setQuestion} maxLength={500}
-      accessibilityLabel="Câu hỏi về tài liệu" placeholder="Ví dụ: Tổng tiền là bao nhiêu?" placeholderTextColor="#7b859b" />
+      accessibilityLabel="Câu hỏi về tài liệu" placeholder="Ví dụ: Tổng tiền là bao nhiêu?" placeholderTextColor={c.hint} />
     <View style={s.row}>
       {button("Hỏi", () => run({ kind: "ask", question: question.trim() }), busy || !question.trim())}
       {button("Tóm tắt", () => run({ kind: "ask", question: "" }))}
@@ -81,7 +82,7 @@ export function Ask({ jobId }: { jobId: number }) {
       {button("Dịch sang Anh", () => run({ kind: "translate", target: "en" }))}
       {button("Dịch sang Việt", () => run({ kind: "translate", target: "vi" }))}
     </View>
-    {busy && <><ActivityIndicator color="#1d4ed8" /><Text style={s.small}>Đang suy nghĩ, lần đầu có thể lâu…</Text></>}
+    {busy && <><ActivityIndicator color={c.blue} /><Text style={s.small}>Đang suy nghĩ, lần đầu có thể lâu…</Text></>}
     {progress && <Text style={s.small}>Đã xong {progress.done.length}/{progress.total} phần</Text>}
     {waiting > 0 && <Text style={s.small}>Đang chờ {waiting} giây để gọi AI tiếp…</Text>}
     {!!error && <Text style={s.warn}>{error}</Text>}
@@ -98,12 +99,12 @@ export function Ask({ jobId }: { jobId: number }) {
 const s = StyleSheet.create({
   box: { gap: 8 },
   row: { flexDirection: "row", gap: 8 },
-  input: { borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 12, fontSize: 16, color: "#13203c" },
-  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8" },
+  input: { borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 12, fontSize: 16, color: c.ink },
+  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue },
   off: { opacity: 0.4 },
-  label: { fontSize: 14, fontWeight: "600", color: "#1d4ed8" },
-  text: { fontSize: 16, lineHeight: 24, color: "#13203c" },
-  quote: { fontSize: 14, color: "#56617a", fontStyle: "italic" },
-  small: { fontSize: 13, color: "#56617a" },
-  warn: { fontSize: 14, color: "#7a5200" },
+  label: { fontSize: 14, fontWeight: "600", color: c.blue },
+  text: { fontSize: 16, lineHeight: 24, color: c.ink },
+  quote: { fontSize: 14, color: c.muted, fontStyle: "italic" },
+  small: { fontSize: 13, color: c.muted },
+  warn: { fontSize: 14, color: c.warnText },
 });

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Btn, CaptureBox, Segmented } from "./ui";
+import { c } from "./theme";
 import { ActivityIndicator, Pressable, ScrollView, Share, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -74,6 +76,9 @@ function Extract({ jobId }: { jobId: number }) {
   </>;
 }
 
+const TOOLS = { ask: "Hỏi và dịch", extract: "Trích thông tin", image: "Bảng, dấu, chữ ký" };
+type Tool = keyof typeof TOOLS;
+
 const current = (r: Result) => r.corrected_content ?? r.content;
 
 function Card({ item }: { item: Output }) {
@@ -81,6 +86,8 @@ function Card({ item }: { item: Output }) {
   const [draft, setDraft] = useState<string[]>();
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [tool, setTool] = useState<Tool>();
+  const [full, setFull] = useState(false);
   const text = item.done ? results.map(current).join("\n") : item.text;
   const unsure = item.done ? results.some(r => r.low_confidence && r.corrected_content === null) : item.unsure;
 
@@ -120,7 +127,10 @@ function Card({ item }: { item: Output }) {
     <Text style={s.small}>{item.name}</Text>
     {draft ? draft.map((value, i) => <TextInput key={results[i].id} style={[s.text, s.input]} multiline value={value}
         accessibilityLabel={`Nội dung phần ${i + 1}`} onChangeText={t => setDraft(draft.map((old, j) => j === i ? t : old))} />)
-      : <Text style={s.text} selectable>{text}</Text>}
+      : <Text style={s.text} selectable numberOfLines={full ? undefined : 12}>{text}</Text>}
+    {!draft && text.split("\n").length > 12 && <Pressable accessibilityRole="button" style={s.more} onPress={() => setFull(!full)}>
+      <Text style={s.moreText}>{full ? "Thu gọn" : "Xem hết văn bản"}</Text>
+    </Pressable>}
     {unsure && <Text style={s.warn}>Có chỗ đọc chưa chắc, hãy so lại với ảnh.</Text>}
     <View style={s.chips}>
       {draft ? <><Chip title="Lưu" on onPress={save} /><Chip title="Hủy" onPress={() => !busy && setDraft(undefined)} /></> : <>
@@ -132,11 +142,18 @@ function Card({ item }: { item: Output }) {
     </View>
     {!!status && <Text style={s.small}>{status}</Text>}
     {!draft && !!text && <Reader key={`doc-${text}`} text={text} />}
-    {!draft && item.jobId !== undefined && <Extract key={text} jobId={item.jobId} />}
-    {!draft && item.jobId !== undefined && <Table key={`table-${item.jobId}`} jobId={item.jobId} />}
-    {!draft && item.jobId !== undefined && <Seal key={`seal-${item.jobId}`} jobId={item.jobId} />}
-    {!draft && item.jobId !== undefined && <Signature key={`signature-${item.jobId}`} jobId={item.jobId} />}
-    {!draft && item.jobId !== undefined && <Ask key={`ask-${text}`} jobId={item.jobId} />}
+    {/* Ẩn bằng style chứ không gỡ, để đổi nhóm không mất kết quả đã chạy */}
+    {!draft && item.jobId !== undefined && <>
+      <View style={s.chips}>{(Object.keys(TOOLS) as Tool[]).map(key =>
+        <Chip key={key} title={TOOLS[key]} on={tool === key} onPress={() => setTool(tool === key ? undefined : key)} />)}</View>
+      <View style={[s.panel, tool !== "ask" && s.hidden]}><Ask key={`ask-${text}`} jobId={item.jobId} /></View>
+      <View style={[s.panel, tool !== "extract" && s.hidden]}><Extract key={text} jobId={item.jobId} /></View>
+      <View style={[s.panel, tool !== "image" && s.hidden]}>
+        <Table key={`table-${item.jobId}`} jobId={item.jobId} />
+        <Seal key={`seal-${item.jobId}`} jobId={item.jobId} />
+        <Signature key={`signature-${item.jobId}`} jobId={item.jobId} />
+      </View>
+    </>}
   </View>;
 }
 
@@ -193,13 +210,13 @@ export function Scan({ onDone }: { onDone?: (message: string) => void }) {
   }
 
   return <ScrollView contentContainerStyle={s.body}>
-    <View style={s.chips}>{(Object.keys(TYPES) as Type[]).map(key => <Chip key={key} title={TYPES[key]} on={type === key} onPress={() => !busy && setType(key)} />)}</View>
+    <Segmented grid options={Object.entries(TYPES) as [Type, string][]} value={type} onChange={key => !busy && setType(key)} />
+    <CaptureBox title="Chụp ảnh để đọc chữ" hint="Đặt giấy phẳng, đủ sáng" onPress={() => !busy && pick("camera")} />
     <View style={s.chips}>
-      <Chip title="Chụp ảnh" onPress={() => !busy && pick("camera")} />
-      <Chip title="Chọn ảnh" onPress={() => !busy && pick("gallery")} />
-      {(type === "ocr" || type === "ocr_en") && <Chip title="Chọn PDF" onPress={() => !busy && pick("pdf")} />}
+      <Btn title="Chọn ảnh" onPress={() => !busy && pick("gallery")} />
+      {(type === "ocr" || type === "ocr_en") && <Btn title="Chọn PDF" onPress={() => !busy && pick("pdf")} />}
     </View>
-    {busy && <ActivityIndicator color="#1d4ed8" />}
+    {busy && <ActivityIndicator color={c.blue} />}
     {!!status && <Text style={s.text}>{status}</Text>}
     {outputs.map(item => <Card key={item.key} item={item} />)}
   </ScrollView>;
@@ -236,14 +253,18 @@ export function History() {
 
 const s = StyleSheet.create({
   body: { padding: 20, gap: 14 },
+  panel: { gap: 8 },
+  hidden: { display: "none" },
+  more: { minHeight: 44, justifyContent: "center" },
+  moreText: { fontSize: 14, fontWeight: "600", color: c.blue },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  chip: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8", backgroundColor: "#fff" },
-  chipOn: { backgroundColor: "#1d4ed8" },
-  chipText: { fontSize: 15, fontWeight: "600", color: "#1d4ed8" },
-  chipTextOn: { color: "#fff" },
-  card: { backgroundColor: "#fff", borderRadius: 10, padding: 14, gap: 8 },
-  text: { fontSize: 16, lineHeight: 24, color: "#13203c" },
-  small: { fontSize: 13, color: "#56617a" },
-  warn: { fontSize: 14, color: "#7a5200" },
-  input: { borderWidth: 1, borderColor: "#aab2c2", borderRadius: 10, padding: 10, minHeight: 240, textAlignVertical: "top" },
+  chip: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue, backgroundColor: c.surface },
+  chipOn: { backgroundColor: c.blue },
+  chipText: { fontSize: 15, fontWeight: "600", color: c.blue },
+  chipTextOn: { color: c.surface },
+  card: { backgroundColor: c.surface, borderRadius: 10, padding: 14, gap: 8 },
+  text: { fontSize: 16, lineHeight: 24, color: c.ink },
+  small: { fontSize: 13, color: c.muted },
+  warn: { fontSize: 14, color: c.warnText },
+  input: { borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 10, minHeight: 240, textAlignVertical: "top" },
 });

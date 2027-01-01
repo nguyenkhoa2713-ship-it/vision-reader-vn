@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { c } from "./theme";
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
 import { request } from "./api";
 
@@ -21,7 +22,7 @@ export function Seal({ jobId }: { jobId: number }) {
     <Pressable accessibilityRole="button" disabled={busy} style={s.button} onPress={find}>
       <Text style={s.label}>Tìm con dấu</Text>
     </Pressable>
-    {busy && <ActivityIndicator color="#1d4ed8" />}
+    {busy && <ActivityIndicator color={c.blue} />}
     {!!error && <Text style={s.warn}>{error}</Text>}
     {data && <Text style={s.title}>{data.seals.length ? `Thấy ${data.seals.length} vùng giống con dấu` : "Không thấy con dấu đỏ hoặc xanh"}</Text>}
     {data?.seals.map((seal, i) => <View key={i} style={s.box}>
@@ -36,8 +37,8 @@ export function Seal({ jobId }: { jobId: number }) {
 const s = StyleSheet.create({
   box: { gap: 8 },
   image: { width: 180, height: 180 },
-  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: "#1d4ed8" },
-  label: { fontSize: 14, fontWeight: "600", color: "#1d4ed8" },
-  title: { fontSize: 14, fontWeight: "600", color: "#13203c" },
-  warn: { fontSize: 14, color: "#7a5200" },
+  button: { minHeight: 44, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue },
+  label: { fontSize: 14, fontWeight: "600", color: c.blue },
+  title: { fontSize: 14, fontWeight: "600", color: c.ink },
+  warn: { fontSize: 14, color: c.warnText },
 });
