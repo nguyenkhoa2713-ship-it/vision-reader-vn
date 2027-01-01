@@ -62,6 +62,7 @@ TRANSLATE_SYSTEM = (
 class AskIn(BaseModel):
     job_id: int = Field(ge=1, le=2_147_483_647)
     question: str = Field("", max_length=500)  # để trống là tóm tắt
+    part: int = Field(0, ge=0, le=999)  # tóm tắt tài liệu dài theo từng phần, đếm từ 0
 
 
 VIETNAMESE = r"\b(khach hang|tong cong|tam tinh|thanh toan|tien mat|cam on|dia chi|so luong|don gia|ho ten|ngay sinh|cong hoa|toi|khong|cua)\b"
@@ -93,7 +94,8 @@ class TranslateOut(BaseModel):
 class AskOut(BaseModel):
     answer: str
     quote: str
-    truncated: bool
+    truncated: bool  # hỏi: chỉ đọc một phần; tóm tắt: còn phần sau
+    parts: int = 1
 
 
 def chat(prompt: str, system: str = SYSTEM, schema: dict = SCHEMA, num_predict: int = 700) -> str:
@@ -185,9 +187,33 @@ def split_parts(text: str, size: int) -> list[str]:
     return parts
 
 
+def embed(texts: list[str]) -> list[list[float]]:
+    """Vector nghĩa của từng đoạn, dùng mô hình embedding trong Ollama."""
+    response = httpx.post(
+        f"{settings.ollama_url.rstrip('/')}/api/embed",
+        json={"model": settings.ollama_embed_model, "input": texts, "keep_alive": "30m"},
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json()["embeddings"]
+
+
+def similarity(chunks: list[str], question: str) -> list[float]:
+    """Độ gần nghĩa (cosine) giữa câu hỏi và từng đoạn. Không gọi được thì cho 0 hết."""
+    try:
+        query, *vectors = embed([question, *chunks])
+        if len(vectors) != len(chunks):
+            raise ValueError("thieu vector")
+    except (httpx.HTTPError, KeyError, ValueError, TypeError):
+        logger.warning("ai embed loi, chi tim theo tu khoa")
+        return [0.0] * len(chunks)
+    norm = math.hypot(*query) or 1.0
+    return [sum(a * b for a, b in zip(query, v)) / (norm * (math.hypot(*v) or 1.0)) for v in vectors]
+
+
 def relevant(text: str, question: str) -> str:
-    """Tài liệu dài: giữ đoạn đầu và các đoạn có nhiều từ của câu hỏi, đúng thứ tự gốc.
-    Từ càng hiếm trong tài liệu thì càng nặng điểm."""
+    """Tài liệu dài: giữ đoạn đầu và các đoạn liên quan nhất đến câu hỏi, đúng thứ tự gốc.
+    Điểm = độ gần nghĩa + phần thưởng trùng từ (từ càng hiếm càng nặng, để bắt đúng mã số, tên riêng)."""
     if len(text) <= MAX_CHARS:
         return text
     chunks = split_parts(text, CHUNK_CHARS)
@@ -198,6 +224,8 @@ def relevant(text: str, question: str) -> str:
         if found:
             weights[word] = math.log(1 + len(chunks) / found)
     scores = [sum(weight for word, weight in weights.items() if word in chunk) for chunk in words]
+    top = max(scores) or 1.0
+    scores = [0.3 * score / top + meaning for score, meaning in zip(scores, similarity(chunks, question))]
     picked, used = {0}, len(chunks[0])
     for i in sorted(range(1, len(chunks)), key=lambda i: (-scores[i], i)):
         if used + 1 + len(chunks[i]) <= MAX_CHARS:
@@ -212,13 +240,17 @@ def wrap(text: str) -> str:
     return f"<van_ban>\n{safe}\n</van_ban>"
 
 
-def call_model(redis: Redis, user: User, job_id: int, action: str, *args) -> str:
-    """Giới hạn số lần gọi rồi mới gọi mô hình. Log không chứa nội dung tài liệu hay câu hỏi."""
+def limit(redis: Redis, user: User, job_id: int, action: str) -> None:
+    """Chặn trước khi tốn công chạy bất kỳ mô hình nào."""
     key = f"ai_calls:{user.id}"
     redis.set(key, 0, ex=CALL_WINDOW, nx=True)
     if redis.incr(key) > MAX_CALLS:
         logger.warning("ai %s user=%s job=%s bi chan vi goi qua nhieu", action, user.id, job_id)
         raise AppError(429, "AI_TOO_MANY", "Bạn dùng AI quá nhanh, hãy đợi một phút rồi thử lại.")
+
+
+def call_model(user: User, job_id: int, action: str, *args) -> str:
+    """Gọi mô hình và ghi log. Log không chứa nội dung tài liệu hay câu hỏi."""
     start, status = time.perf_counter(), "loi"
     try:
         reply = chat(*args)
@@ -255,12 +287,21 @@ def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depen
         redis: Redis = Depends(get_redis)):
     text = job_text(data.job_id, user, db)
     question = data.question.strip()
-    used = relevant(text, question) if question else text[:MAX_CHARS]
-    if not question and (summary := key_lines(used)):
-        return AskOut(answer=summary, quote="", truncated=len(text) > MAX_CHARS)
+    if question:
+        parts, truncated = 1, len(text) > MAX_CHARS
+    else:  # tóm tắt: đi hết tài liệu, mỗi lần một phần
+        pieces = split_parts(text, MAX_CHARS)
+        if data.part >= len(pieces):
+            raise AppError(404, "NO_SUCH_PART", "Tài liệu không có phần này")
+        used, parts, truncated = pieces[data.part], len(pieces), data.part + 1 < len(pieces)
+        if summary := key_lines(used):
+            return AskOut(answer=summary, quote="", truncated=truncated, parts=parts)
+    limit(redis, user, data.job_id, "ask")
+    if question:
+        used = relevant(text, question)
     task = ASK.format(question=question) if question else SUMMARY
     try:
-        reply = json.loads(call_model(redis, user, data.job_id, "ask", f"{wrap(used)}\n\n{task}"))
+        reply = json.loads(call_model(user, data.job_id, "ask", f"{wrap(used)}\n\n{task}"))
         answer, quote = str(reply["answer"]).strip(), str(reply.get("quote") or "").strip()
         if not answer and question:
             answer, quote = "Không thấy trong tài liệu", ""
@@ -274,7 +315,7 @@ def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depen
     # chỉ hiện căn cứ khi đoạn đó thật sự có trong văn bản
     if plain(quote) not in plain(used):
         quote = ""
-    return AskOut(answer=answer, quote=quote, truncated=len(text) > MAX_CHARS)
+    return AskOut(answer=answer, quote=quote, truncated=truncated, parts=parts)
 
 
 @router.post("/translate", response_model=TranslateOut)
@@ -287,8 +328,9 @@ def translate(data: TranslateIn, user: User = Depends(get_current_user), db: Ses
     if data.part >= len(parts):
         raise AppError(404, "NO_SUCH_PART", "Tài liệu không có phần này")
     prompt = f"{wrap(parts[data.part])}\n\nDịch văn bản trên sang {LANGUAGES[data.target]}. {HINTS[data.target]}"
+    limit(redis, user, data.job_id, "translate")
     try:
-        reply = call_model(redis, user, data.job_id, "translate", prompt, TRANSLATE_SYSTEM, TRANSLATE_SCHEMA, 2000)
+        reply = call_model(user, data.job_id, "translate", prompt, TRANSLATE_SYSTEM, TRANSLATE_SCHEMA, 2000)
         translation = str(json.loads(reply)["translation"]).strip()
     except (ValueError, KeyError, TypeError):
         translation = ""

@@ -28,7 +28,7 @@ async function send(path: string, init: RequestInit = {}) {
 async function read<T>(response: Response): Promise<T> {
   if (response.status === 204) return undefined as T;
   const body: any = await response.json().catch(() => null);
-  if (!response.ok || !body) throw new Error(body?.message ?? `Máy chủ trả lỗi ${response.status}`);
+  if (!response.ok || !body) throw Object.assign(new Error(body?.message ?? `Máy chủ trả lỗi ${response.status}`), { code: body?.code });
   return body as T;
 }
 

@@ -137,6 +137,31 @@ def test_question_finds_text_far_from_the_start(auth_client, monkeypatch):
     job_id = make_done_job(auth_client, "\n".join(filler + ["Ma so thue: 0312345678"]))
     seen = []
     monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"quote": "", "answer": "x"}))
+    monkeypatch.setattr(ai, "embed", lambda texts: {}["khong co mo hinh"])  # thiếu model: vẫn tìm theo từ khóa
     body = {"job_id": job_id, "question": "Mã số thuế là gì?"}
     assert auth_client.post("/ai/ask", json=body, headers=headers).json()["truncated"]
     assert "0312345678" in seen[0] and len(seen[0]) < ai.MAX_CHARS + 1000
+
+
+def test_question_finds_text_by_meaning(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    filler = [f"dong {i} " + "x" * 90 for i in range(200)]
+    job_id = make_done_job(auth_client, "\n".join(filler[:150] + ["Nguoi giao hang: Binh"] + filler[150:]))
+    seen = []
+    monkeypatch.setattr(ai, "embed", lambda texts: [[1, 0]] + [[1, 0] if "Binh" in t else [0, 1] for t in texts[1:]])
+    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"quote": "", "answer": "x"}))
+    auth_client.post("/ai/ask", json={"job_id": job_id, "question": "Tài xế là ai?"}, headers=headers)
+    assert "Binh" in seen[0]
+
+
+def test_summary_covers_the_whole_document(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    job_id = make_done_job(auth_client, "\n".join(f"dong {i} " + "x" * 90 for i in range(200)))
+    seen = []
+    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"quote": "", "answer": "y"}))
+    first = auth_client.post("/ai/ask", json={"job_id": job_id}, headers=headers).json()
+    assert first["parts"] > 1 and first["truncated"]
+    for part in range(1, first["parts"]):
+        last = auth_client.post("/ai/ask", json={"job_id": job_id, "part": part}, headers=headers).json()
+    assert not last["truncated"]
+    assert all(any(f"dong {i} " in prompt for prompt in seen) for i in range(200))

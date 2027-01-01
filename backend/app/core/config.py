@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     ocr_lang: str = "vie+eng"
     ollama_url: str = "http://localhost:11434"
     ollama_model: str = "qwen3.5:4b"
+    ollama_embed_model: str = "bge-m3"  # tìm đoạn theo nghĩa; chưa tải thì tìm theo từ khóa
 
 
 settings = Settings()
