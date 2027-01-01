@@ -101,6 +101,8 @@ def _unicode_font() -> str:
 
 
 def to_pdf(rows: list[dict], job_id: int) -> bytes:
+    from xml.sax.saxutils import escape
+
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT
     from reportlab.lib.pagesizes import A4, landscape
@@ -125,9 +127,10 @@ def to_pdf(rows: list[dict], job_id: int) -> bytes:
     for row in rows:
         values = [row.get("page"), row.get("result_id"), row.get("content"), row.get("corrected_content"),
                   row.get("confidence"), row.get("bbox"), row.get("time_seconds"), row.get("review_status")]
-        data.append([Paragraph(str(value if value is not None else ""), normal) for value in values])
+        # escape: Paragraph hiểu <...> là thẻ định dạng, sẽ nuốt mất chữ
+        data.append([Paragraph(escape(str(value if value is not None else "")), normal) for value in values])
     widths = [12*mm, 14*mm, 65*mm, 65*mm, 18*mm, 35*mm, 15*mm, 22*mm]
-    table = Table(data, colWidths=widths, repeatRows=1)
+    table = Table(data, colWidths=widths, repeatRows=1, splitInRow=1)  # ô cao hơn trang thì cắt sang trang sau
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E78")),
         ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#B8C2CC")),
