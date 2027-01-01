@@ -6,6 +6,7 @@ import pytesseract
 from app.core.config import settings
 from app.modules.jobs.images import load_gray, prepare
 from app.modules.jobs.types import Detection, ModelError
+from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid
 
 GOOD_WORD = 60  # độ tin cậy (0-100) để coi một từ là đọc được
 RETRY_BELOW = 0.7  # trung bình thấp hơn mức này thì thử xoay ảnh
@@ -48,14 +49,32 @@ def read_upright(image) -> tuple[str, float | None, float]:
     return text, (sum(scores) / len(scores) if scores else None), good
 
 
-def read_page(image) -> tuple[str, float | None]:
+def read_page(image) -> tuple[str, float | None, int]:
+    """Đọc trang. Trả (chữ, độ tin cậy, góc đã xoay)."""
     best = read_upright(image)
+    turned = 0
     if best[1] is None or best[1] < RETRY_BELOW:
         for angle in (90, 180, 270):
             result = read_upright(image.rotate(angle, expand=True, fillcolor=255))
             if result[2] > best[2]:
-                best = result
-    return best[0], best[1]
+                best, turned = result, angle
+    return best[0], best[1], turned
+
+
+def read_with_tables(image, grids) -> str:
+    """Chữ của trang có bảng: chữ ngoài bảng và từng hàng của bảng, theo thứ tự từ trên xuống."""
+    rest = image.copy()
+    for *_, (x, y, w, h) in grids:
+        rest.paste(255, (x, y, x + w, y + h))
+    parts, top = [], 0
+    for grid in grids:
+        y = grid[3][1]
+        if y - top > 10:
+            parts.append(read_upright(rest.crop((0, top, rest.width, y)))[0])
+        parts.extend(" | ".join(row) for row in read_grid(*grid) if any(row))
+        top = max(top, y)
+    parts.append(read_upright(rest.crop((0, top, rest.width, rest.height)))[0])
+    return "\n".join(p for p in parts if p)
 
 
 def check_installed() -> str:
@@ -71,9 +90,16 @@ def check_installed() -> str:
 
 def run(path: Path) -> tuple[str, list[Detection]]:
     name = check_installed()
-    results = []
+    results, cells = [], 0
     for number, image in enumerate(pages(path), start=1):
-        text, confidence = read_page(image)
+        text, confidence, angle = read_page(image)
+        if angle:
+            image = image.rotate(angle, expand=True, fillcolor=255)
+        grids = find_grids(image)
+        size = sum((len(ys) - 1) * (len(xs) - 1) for _, ys, xs, _ in grids)
+        if grids and cells + size <= MAX_CELLS:  # bảng quá lớn thì giữ cách đọc thường
+            cells += size
+            text = read_with_tables(image, grids)
         if text:
             results.append(Detection(text, confidence, page=number))
     return name, results

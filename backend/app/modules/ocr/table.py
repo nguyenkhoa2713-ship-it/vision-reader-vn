@@ -38,13 +38,13 @@ def flatten(gray: np.ndarray, contour: np.ndarray) -> np.ndarray:
     return cv2.warpPerspective(gray, matrix, (width + 2 * m, height + 2 * m), borderValue=255)
 
 
-def find_grids(image: Image.Image) -> list[tuple[np.ndarray, list[int], list[int]]]:
-    """Các bảng trên trang, từ trên xuống: (ảnh bảng đã nắn, vị trí hàng kẻ, vị trí cột kẻ)."""
+def find_grids(image: Image.Image) -> list[tuple[np.ndarray, list[int], list[int], tuple]]:
+    """Các bảng trên trang, từ trên xuống: (ảnh bảng đã nắn, vị trí hàng kẻ, vị trí cột kẻ, khung trên trang)."""
     gray = np.array(image)
     contours, _ = cv2.findContours(binarize(gray), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     grids = []
     for contour in sorted(contours, key=lambda c: cv2.boundingRect(c)[1]):
-        _, _, w, h = cv2.boundingRect(contour)
+        x, y, w, h = cv2.boundingRect(contour)
         if w < gray.shape[1] * 0.2 or h < 40:  # quá nhỏ để là bảng
             continue
         table = flatten(gray, contour)
@@ -54,7 +54,7 @@ def find_grids(image: Image.Image) -> list[tuple[np.ndarray, list[int], list[int
         tall = cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((max(height // 20, 20), 1), np.uint8))
         ys, xs = line_positions(flat, 1), line_positions(tall, 0)
         if len(ys) >= 2 and len(xs) >= 2 and (len(ys) - 1) * (len(xs) - 1) >= 2:
-            grids.append((table, ys, xs))
+            grids.append((table, ys, xs, (x, y, w, h)))
     return grids
 
 
@@ -66,6 +66,6 @@ def read_cell(cell: np.ndarray) -> str:
     return " ".join(text.split())
 
 
-def read_grid(table: np.ndarray, ys: list[int], xs: list[int]) -> list[list[str]]:
+def read_grid(table: np.ndarray, ys: list[int], xs: list[int], box: tuple | None = None) -> list[list[str]]:
     return [[read_cell(table[top + 4:bottom - 4, left + 4:right - 4]) for left, right in zip(xs, xs[1:])]
             for top, bottom in zip(ys, ys[1:])]

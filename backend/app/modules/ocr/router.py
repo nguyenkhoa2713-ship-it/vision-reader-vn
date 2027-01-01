@@ -119,7 +119,7 @@ def table(job_id: int, user: User = Depends(get_current_user), db: Session = Dep
         if number > MAX_TABLE_PAGES:
             truncated = True
             break
-        for table, ys, xs in find_grids(image):
+        for table, ys, xs, _ in find_grids(image):
             size = (len(ys) - 1) * (len(xs) - 1)
             if cells + size > MAX_CELLS:
                 truncated = True
