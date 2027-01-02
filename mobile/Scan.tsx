@@ -239,6 +239,34 @@ const historyPath = (filter: Filter, page: number) => {
     .filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&");
 };
 
+// Xóa phải xác nhận, vì mất cả kết quả lẫn bản đã sửa
+function Remove({ jobId, onDone }: { jobId: number; onDone: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function remove() {
+    if (busy) return;
+    setBusy(true); setError("");
+    try { await request(`/results/${jobId}`, { method: "DELETE" }); onDone(); }
+    catch (e) { setError((e as Error).message); setBusy(false); }
+  }
+
+  const button = (title: string, onPress: () => void, danger?: boolean) =>
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: busy }} disabled={busy} style={[s.chip, danger && s.danger]} onPress={onPress}>
+      <Text style={[s.chipText, danger && s.dangerText]}>{title}</Text>
+    </Pressable>;
+
+  return <View style={s.panel}>
+    {asking && <Text style={s.warn}>Xóa hẳn mục này và các bản đã sửa? Không lấy lại được.</Text>}
+    <View style={s.chips}>
+      {asking ? <>{button(busy ? "Đang xóa…" : "Xóa hẳn", remove, true)}{button("Giữ lại", () => { setAsking(false); setError(""); })}</>
+        : button("Xóa kết quả này", () => setAsking(true), true)}
+    </View>
+    {!!error && <Text style={s.warn}>{error}</Text>}
+  </View>;
+}
+
 export function History() {
   const [items, setItems] = useState<Item[]>([]);
   const [open, setOpen] = useState<Output>();
@@ -277,6 +305,13 @@ export function History() {
       .then(job => { setStatus(""); setOpen(output(job, item.file_name)); }, (e: Error) => setStatus(e.message));
   };
 
+  // Xóa xong thì tải lại từ trang 1, để "Xem thêm" không bỏ sót mục
+  const removed = () => {
+    setOpen(undefined);
+    setQuery({ filter, page: 1 });
+    setAttempt(n => n + 1);
+  };
+
   return <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
     {!open && <>
       <TextInput style={s.search} value={search} onChangeText={setSearch} maxLength={100} returnKeyType="search" onSubmitEditing={() => apply({})}
@@ -296,7 +331,8 @@ export function History() {
       </View>}
     </>}
     {!open && <Notice loading={loading} text={status} onRetry={failed ? () => setAttempt(attempt + 1) : undefined} />}
-    {open ? <><Chip title="Quay lại danh sách" onPress={() => setOpen(undefined)} /><Card key={open.key} item={open} /></> : <>
+    {open ? <><Chip title="Quay lại danh sách" onPress={() => setOpen(undefined)} /><Card key={open.key} item={open} />
+      <Remove key={`xoa-${open.key}`} jobId={Number(open.key)} onDone={removed} /></> : <>
       {items.map(item => <Pressable key={item.id} accessibilityRole="button" style={s.card} onPress={() => show(item)}>
         <Text style={s.text} numberOfLines={2}>{item.preview || item.file_name}</Text>
         <Text style={s.small}>{new Date(item.created_at).toLocaleString("vi-VN")}</Text>
@@ -312,6 +348,8 @@ const s = StyleSheet.create({
   hidden: { display: "none" },
   more: { minHeight: 44, justifyContent: "center" },
   moreText: { fontSize: 14, fontWeight: "600", color: c.blue },
+  danger: { borderColor: "#8f1d14", backgroundColor: "#fbdcda" },
+  dangerText: { color: "#8f1d14" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: { alignSelf: "flex-start", minHeight: 48, justifyContent: "center", paddingHorizontal: 16, borderRadius: 10, borderWidth: 1, borderColor: c.blue, backgroundColor: c.surface },
   chipOn: { backgroundColor: c.blue },
