@@ -6,7 +6,7 @@ import pytesseract
 from app.core.config import settings
 from app.modules.jobs.images import load_gray, prepare
 from app.modules.jobs.types import Detection, ModelError
-from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid
+from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid, remove_lines
 
 GOOD_WORD = 60  # độ tin cậy (0-100) để coi một từ là đọc được
 RETRY_BELOW = 0.7  # trung bình thấp hơn mức này thì thử xoay ảnh
@@ -28,14 +28,19 @@ def pages(path: Path):
         document.close()
 
 
-def read_upright(image) -> tuple[str, float | None, float]:
-    """Đọc ảnh theo hướng hiện tại. Trả (chữ, độ tin cậy, điểm để so các hướng)."""
+def read_upright(image) -> tuple[str, float | None, float, bool]:
+    """Đọc ảnh theo hướng hiện tại. Trả (chữ, độ tin cậy, điểm để so các hướng, chữ có nằm dọc không).
+
+    Tesseract đọc được cả dòng chữ nằm dọc với độ tin cậy cao, nên độ tin cậy không đủ để biết
+    ảnh đã đúng chiều: từ nào có khung cao hơn rộng thì không được tính điểm.
+    """
     data = pytesseract.image_to_data(
         image, lang=settings.ocr_lang, output_type=pytesseract.Output.DICT, timeout=60
     )
     lines: dict[tuple, list[str]] = {}
     scores = []
     good = 0.0
+    flat = tall = 0
     for i, word in enumerate(data["text"]):
         conf = float(data["conf"][i])
         if not word.strip() or conf < 0:
@@ -43,17 +48,23 @@ def read_upright(image) -> tuple[str, float | None, float]:
         key = (data["block_num"][i], data["par_num"][i], data["line_num"][i])
         lines.setdefault(key, []).append(word)
         scores.append(conf / 100)
-        if conf >= GOOD_WORD:
+        sideways = data["height"][i] > data["width"][i]
+        if len(word) >= 3:  # từ quá ngắn (như "1") vốn đã cao hơn rộng
+            tall += sideways
+            flat += not sideways
+        if conf >= GOOD_WORD and not sideways:
             good += len(word) * conf
     text = "\n".join(" ".join(words) for words in lines.values())
-    return text, (sum(scores) / len(scores) if scores else None), good
+    return text, (sum(scores) / len(scores) if scores else None), good, tall > flat
 
 
 def read_page(image) -> tuple[str, float | None, int]:
     """Đọc trang. Trả (chữ, độ tin cậy, góc đã xoay)."""
+    if find_grids(image):  # đường kẻ bảng làm Tesseract đọc sót, dễ chọn nhầm chiều
+        image = remove_lines(image)
     best = read_upright(image)
     turned = 0
-    if best[1] is None or best[1] < RETRY_BELOW:
+    if best[1] is None or best[1] < RETRY_BELOW or best[3]:
         for angle in (90, 180, 270):
             result = read_upright(image.rotate(angle, expand=True, fillcolor=255))
             if result[2] > best[2]:

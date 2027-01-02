@@ -32,3 +32,15 @@ def test_page_text_includes_table_cells(monkeypatch):
     monkeypatch.setattr(engine, "read_upright", lambda part: ("TREN" if part.height < 200 else "DUOI", 0.9, 1.0))
     monkeypatch.setattr(engine, "read_grid", lambda *a: [["a", "b"], ["", ""]])
     assert engine.read_with_tables(image, table.find_grids(image)) == "TREN\na | b\nDUOI"
+
+
+def test_khong_chon_huong_co_chu_nam_doc(monkeypatch):
+    """Chữ nằm dọc vẫn được Tesseract chấm rất cao, không được tính là đúng chiều."""
+    def fake(image, **_):
+        upright = image.width > image.height  # ảnh gốc nằm ngang là đúng chiều
+        return {"text": ["Bảng", "hàng"], "conf": [80 if upright else 95] * 2, "width": [90 if upright else 30] * 2,
+                "height": [30 if upright else 90] * 2, "block_num": [1, 1], "par_num": [1, 1], "line_num": [1, 1]}
+
+    monkeypatch.setattr(engine.pytesseract, "image_to_data", fake)
+    assert engine.read_page(Image.new("L", (300, 200), 255))[2] == 0  # đúng chiều thì giữ nguyên
+    assert engine.read_page(Image.new("L", (200, 300), 255))[2] == 90  # bị xoay thật thì xoay lại

@@ -14,6 +14,16 @@ def binarize(gray: np.ndarray) -> np.ndarray:
     return cv2.adaptiveThreshold(gray, 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 31, 15)
 
 
+def remove_lines(image: Image.Image) -> Image.Image:
+    """Xóa các đường kẻ dài để Tesseract đọc được chữ trong bảng khi xét chiều của trang."""
+    gray = np.array(image)
+    ink = binarize(gray)
+    lines = (cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((1, 80), np.uint8))
+             | cv2.morphologyEx(ink, cv2.MORPH_OPEN, np.ones((80, 1), np.uint8)))
+    gray[cv2.dilate(lines, np.ones((3, 3), np.uint8)) > 0] = 255
+    return Image.fromarray(gray)
+
+
 def line_positions(mask: np.ndarray, axis: int) -> list[int]:
     """Vị trí giữa của từng đường kẻ, theo hàng (axis=1) hoặc cột (axis=0)."""
     size = mask.shape[axis]
