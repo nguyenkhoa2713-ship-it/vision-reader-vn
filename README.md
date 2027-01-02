@@ -17,8 +17,6 @@ Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra v
 | API Key, webhook | Xem `backend/README.md` | Webhook chỉ gửi mã công việc và trạng thái |
 | Thông báo đọc xong | Dòng báo trong app | Chưa có thông báo đẩy |
 
-Quản lý API Key và webhook hiện chỉ có trên app (mobile), web chưa có.
-
 Chưa làm: công thức toán, camera IP, giao diện đổi phiên bản model.
 
 ## 1. Chức năng

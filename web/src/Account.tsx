@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { clearSession, request } from "./api.ts";
+import { Developer } from "./Developer.tsx";
 
 export function Account({ email }: { email: string }) {
   const [busy, setBusy] = useState(false);
@@ -33,5 +34,6 @@ export function Account({ email }: { email: string }) {
       {error && <p className="error" role="alert">{error}</p>}
       <button disabled={busy}>{busy ? "Đang đổi…" : "Đổi mật khẩu"}</button>
     </form>
+    <Developer />
   </section>;
 }

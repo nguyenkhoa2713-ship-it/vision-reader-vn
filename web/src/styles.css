@@ -191,3 +191,5 @@ button.more { display:none; }
 .tables td { border:1px solid var(--field); padding:.35rem .6rem; min-width:6rem; vertical-align:top; }
 .marks figure { margin:0; }
 .marks figcaption { font-size:.875rem; color:var(--muted); }
+.secret { display:grid; gap:.5rem; justify-items:start; }
+.secret code, .address { overflow-wrap:anywhere; }

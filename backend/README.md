@@ -142,7 +142,7 @@ Migration `0007` bổ sung `results.structured_json`. Dockerfile cài font DejaV
 
 ## API Key và webhook
 
-Tạo trong app: Cài đặt → API Key. Mỗi tài khoản tối đa 5 khóa; đổi mật khẩu thì khóa và webhook bị xóa.
+Tạo trên web: Tài khoản → API Key, hoặc trong app: Cài đặt → API Key. Mỗi tài khoản tối đa 5 khóa; đổi mật khẩu thì khóa và webhook bị xóa.
 
 Gửi khóa trong header `X-API-Key`, chỉ dùng được cho `POST /files`, `POST /jobs`, `GET /jobs/{id}`, `GET /jobs/{id}/export`.
 
