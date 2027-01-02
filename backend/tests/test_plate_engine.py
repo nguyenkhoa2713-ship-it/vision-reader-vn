@@ -25,7 +25,7 @@ def test_bbox_uses_original_image_size(tmp_path, monkeypatch, orientation, undo)
     image.save(path, exif=exif)
     x, y, w, h = [v * 3 // 4 for v in BOX]  # ảnh được thu về rộng 3000
     monkeypatch.setattr(engine, "detect", lambda img: [(x, y, x + w, y + h)])
-    monkeypatch.setattr(engine, "read", lambda crop: ("30A12345", 0.9))
+    monkeypatch.setattr(engine, "read", lambda crop, seen=None: ("30A12345", 0.9))
 
     assert engine.run(path)[1][0].bbox == pytest.approx(BOX, abs=2)
 
@@ -45,3 +45,11 @@ def test_bbox_uses_original_image_size(tmp_path, monkeypatch, orientation, undo)
 def test_read(monkeypatch, size, lines, expected):
     monkeypatch.setattr(engine, "ocr_lines", lambda crop: lines)
     assert engine.read(engine.np.zeros((*size, 3), engine.np.uint8)) == expected
+
+
+def test_raw_text_kept_before_normalizing(monkeypatch):
+    box = engine.np.array([[0, 0], [100, 0], [100, 40], [0, 40]])
+    monkeypatch.setattr(engine, "detect", lambda image: [(0, 0, 200, 100)])
+    monkeypatch.setattr(engine, "ocr_lines", lambda crop: [("3OA-123.45", 0.9, box)])
+    found = engine.read_plates(engine.np.zeros((100, 200, 3), engine.np.uint8))[0]
+    assert (found.content, found.raw) == ("30A12345", "3OA-123.45")

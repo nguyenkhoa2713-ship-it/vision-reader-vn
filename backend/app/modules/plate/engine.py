@@ -46,13 +46,15 @@ def ocr_lines(crop: np.ndarray) -> list[tuple[str, float, np.ndarray]]:
     return list(zip(result.txts, result.scores, result.boxes))
 
 
-def read(crop: np.ndarray) -> tuple[str, float | None]:
+def read(crop: np.ndarray, seen: list[str] | None = None) -> tuple[str, float | None]:
     """Trả (biển số, độ tin cậy). Đọc sai định dạng thì độ tin cậy là None để phải sửa tay."""
     scale = CROP_WIDTH / crop.shape[1]
     crop = cv2.resize(crop, None, fx=scale, fy=scale,
                       interpolation=cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA)
     items = []
     for text, score, poly in ocr_lines(crop):
+        if seen is not None:
+            seen.append(text)
         points = np.asarray(poly, dtype=float)
         text = re.sub(r"[^A-Z0-9]", "", text.upper())
         if text:
@@ -120,9 +122,10 @@ def read_plates(image: np.ndarray) -> list[Detection]:
         if x2 <= x1 or y2 <= y1:
             continue
         px, py = int((x2 - x1) * PAD), int((y2 - y1) * PAD)
-        text, confidence = read(image[max(0, y1 - py):y2 + py, max(0, x1 - px):x2 + px])
+        seen: list[str] = []
+        text, confidence = read(image[max(0, y1 - py):y2 + py, max(0, x1 - px):x2 + px], seen)
         if text:
-            found.append(Detection(text, confidence, bbox=[x1, y1, x2 - x1, y2 - y1]))
+            found.append(Detection(text, confidence, bbox=[x1, y1, x2 - x1, y2 - y1], raw=" ".join(seen)))
     return sorted(found, key=score, reverse=True)
 
 

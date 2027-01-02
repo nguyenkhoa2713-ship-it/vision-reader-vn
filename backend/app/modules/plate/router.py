@@ -98,7 +98,7 @@ def recognize_plate(
         "items": [
             {
                 "plate": item.content,
-                "raw_text": item.content,
+                "raw_text": item.raw or item.content,
                 "valid_format": normalize(item.content) is not None,
                 "confidence": item.confidence,
                 "bbox": item.bbox,

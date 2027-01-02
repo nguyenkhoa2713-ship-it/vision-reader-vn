@@ -15,7 +15,7 @@ let access = "";
 type Tokens = { access_token: string; refresh_token: string };
 
 async function send(path: string, init: RequestInit = {}) {
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...(init.headers as Record<string, string>) };
   if (access) headers.Authorization = `Bearer ${access}`;
   if (typeof init.body === "string") headers["Content-Type"] = "application/json";
   try {
