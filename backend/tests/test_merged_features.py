@@ -38,7 +38,7 @@ def test_extract_endpoint_saves_structured_json(auth_client):
         db.add(result)
         db.commit()
         job_id, result_id = job.id, result.id
-    response = auth_client.post("/ocr/extract", json={"job_id": job_id, "doc_type": "invoice"}, headers=headers)
+    response = auth_client.post("/ocr/extract", json={"job_id": job_id, "doc_type": "auto"}, headers=headers)
     assert response.status_code == 200, response.text
     assert response.json()["fields"]["invoice_number"] == "HD001"
     with auth_client.make_session() as db:

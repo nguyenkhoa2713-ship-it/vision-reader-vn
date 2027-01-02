@@ -4,6 +4,7 @@ import { Ask } from "./Ask.tsx";
 import { Batch, MAX_FILES } from "./Batch.tsx";
 import { DrawPad } from "./DrawPad.tsx";
 import { Marks } from "./Marks.tsx";
+import { Speak } from "./Speak.tsx";
 import { Table } from "./Table.tsx";
 
 type Result = { id: number; page: number; content: string; corrected_content: string | null;
@@ -229,6 +230,7 @@ function Results({ job }: { job: Job }) {
         </label>
       ))}
       <div className="actions">
+        {isText(job.type) && <Speak text={job.results.map((r) => text[r.id]).join("\n")} />}
         <button onClick={save} disabled={busy || !changed.length || changed.some((r) => !text[r.id])}>Lưu bản sửa</button>
         {["txt", "docx", "csv", "xlsx", "pdf"].map((format) => (
           <button key={format} className="link" disabled={busy || changed.length > 0}

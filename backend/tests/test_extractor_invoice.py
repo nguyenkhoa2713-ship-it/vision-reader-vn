@@ -1,4 +1,4 @@
-from app.modules.ocr.extractor import extract_document
+from app.modules.ocr.extractor import extract_document, guess_type
 
 
 def test_hoa_don_ghi_ngay_va_tong_tien():
@@ -17,3 +17,11 @@ def test_hoa_don_ban_le():
 
 def test_nam_thieu_so_thi_bo_qua():
     assert extract_document("Ngay: 30/12/202", "invoice")["fields"]["issue_date"] is None
+
+
+def test_tu_nhan_loai_giay_to():
+    assert guess_type("HÓA ĐƠN BÁN HÀNG\nTổng tiền: 5.000") == "invoice"
+    assert guess_type("PHIEU THU\nNguoi nop: A") == "receipt"
+    assert guess_type("GIẤY CHỨNG NHẬN ĐĂNG KÝ XE\nSố máy: 1\nSố khung: 2") == "vehicle_registration"
+    assert guess_type("CĂN CƯỚC CÔNG DÂN\nSố: 012345678901") == "cccd"
+    assert guess_type("Biên bản họp về vật tư, tổng cộng ba người") is None

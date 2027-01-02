@@ -8,7 +8,8 @@ Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, trả ra văn b�
 |---|---|---|
 | Đọc chữ in, tiếng Anh, chữ viết tay, chữ số | Tesseract, VietOCR, CNN | Chữ in đôi lúc sai dấu; chữ viết tay còn thử nghiệm |
 | Đọc biển số xe | YOLO, luật định dạng | Cần đối chiếu với ảnh |
-| Trích xuất hóa đơn, phiếu thu, đăng ký xe, CCCD | Regex trên kết quả OCR | Phải đối chiếu, không phải xác minh pháp lý |
+| Trích xuất hóa đơn, phiếu thu, đăng ký xe, CCCD | Tự nhận loại theo từ khóa (hoặc tự chọn), regex trên kết quả OCR | Có thể nhận sai loại; phải đối chiếu, không phải xác minh pháp lý |
+| Đọc thành tiếng (web, app) | Giọng đọc có sẵn của trình duyệt hoặc điện thoại | Máy cần có giọng tiếng Việt |
 | Đọc bảng có kẻ khung | OpenCV nắn bảng, Tesseract đọc từng ô | Chưa xử lý ô gộp và bảng không kẻ khung |
 | Hỏi đáp, dịch Việt/Anh | Ollama (mặc định `qwen3.5:4b`) | Tài liệu dài: hỏi đáp chỉ đọc đoạn đầu và đoạn liên quan; bản dịch cần đối chiếu |
 | Tóm tắt | Hóa đơn: lấy các dòng chính. Văn bản khác: model chọn dòng, app chép nguyên văn | Là trích lại câu gốc, không viết lại; có thể bỏ sót ý |

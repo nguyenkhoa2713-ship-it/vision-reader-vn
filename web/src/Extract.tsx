@@ -15,7 +15,7 @@ const names: Record<string, string> = {
 
 export function Extract() {
   const [jobId, setJobId] = useState("");
-  const [docType, setDocType] = useState<DocType>("invoice");
+  const [docType, setDocType] = useState<DocType | "auto">("auto");
   const [result, setResult] = useState<Extracted>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,7 +37,7 @@ export function Extract() {
   }
   return <section>
     <h1>Trích xuất thông tin giấy tờ</h1>
-    <p>Chọn một tệp đã nhận dạng xong, rồi chọn loại giấy tờ để tách thông tin.</p>
+    <p>Chọn một tệp đã nhận dạng xong, để tách thông tin. Nếu tự nhận sai, hãy chọn đúng loại giấy tờ.</p>
     {jobs && !jobs.length && <p>Chưa có tệp nào. <a href="#nhan-dang">Nhận dạng tệp đầu tiên</a></p>}
     <form className="upload" onSubmit={submit}>
       <label>Tệp đã nhận dạng
@@ -46,7 +46,8 @@ export function Extract() {
           {jobs?.map(j => <option key={j.id} value={j.id}>#{j.id} · {j.file_name}</option>)}
         </select>
       </label>
-      <label>Loại giấy tờ<select value={docType} onChange={e => setDocType(e.target.value as DocType)}>
+      <label>Loại giấy tờ<select value={docType} onChange={e => setDocType(e.target.value as DocType | "auto")}>
+        <option value="auto">Tự nhận</option>
         {Object.entries(labels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
       </select></label>
       <button disabled={busy || !jobId}>{busy ? "Đang trích xuất…" : "Trích xuất dữ liệu"}</button>

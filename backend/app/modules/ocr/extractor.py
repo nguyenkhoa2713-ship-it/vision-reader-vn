@@ -42,6 +42,27 @@ def _shop_name(raw: str, plain: str) -> str | None:
     return None
 
 
+# từ khóa và điểm của từng loại, giống hàm classify trên mobile
+_KINDS: dict[DocType, list[tuple[str, int]]] = {
+    "invoice": [(r"HOA DON", 3), (r"TONG CONG", 2), (r"THANH TOAN", 1), (r"TAM TINH", 1), (r"THUE (GTGT|VAT)", 2)],
+    "receipt": [(r"PHIEU THU", 5), (r"NGUOI NOP", 2), (r"LY DO NOP", 2)],
+    "vehicle_registration": [(r"DANG KY (XE|MO TO|O TO)", 5), (r"SO MAY", 2), (r"SO KHUNG", 2)],
+    "cccd": [(r"CAN CUOC", 5), (r"CONG DAN", 2), (r"QUOC TICH", 1)],
+}
+
+
+def guess_type(text: str) -> DocType | None:
+    """Đoán loại giấy tờ theo từ khóa, không phân biệt dấu. Dưới 3 điểm thì trả None."""
+    raw = unicodedata.normalize("NFC", text[:100_000])
+    plain = "".join(map(_plain_char, raw))
+    scores = {kind: sum(point for rule, point in rules if re.search(rule, plain)) for kind, rules in _KINDS.items()}
+    # "VAT" xét trên chữ gốc, vì bỏ dấu thì "vật" cũng thành "VAT"
+    if not re.search(r"THUE (GTGT|VAT)", plain) and re.search(r"(?<!\w)VAT(?!\w)", raw):
+        scores["invoice"] += 2
+    best = max(scores, key=scores.__getitem__)
+    return best if scores[best] >= 3 else None
+
+
 def extract_document(text: str, doc_type: DocType) -> dict:
     """Tra ve dict gom loai giay to, cac truong tim duoc va canh bao kiem tra thu cong."""
     raw = unicodedata.normalize("NFC", text[:100_000])

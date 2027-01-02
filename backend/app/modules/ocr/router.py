@@ -64,7 +64,7 @@ def try_digit(request: Request, file: UploadFile, redis: Redis = Depends(get_red
 
 class ExtractIn(BaseModel):
     job_id: int = Field(ge=1, le=2_147_483_647)
-    doc_type: Literal["invoice", "receipt", "vehicle_registration", "cccd"]
+    doc_type: Literal["auto", "invoice", "receipt", "vehicle_registration", "cccd"]
 
 
 @router.post("/extract")
@@ -84,8 +84,11 @@ def extract_structured(
         raise AppError(409, "NO_OCR_TEXT", "Công việc không có nội dung OCR để trích xuất")
     corrections = latest_corrections(db, job.id)
     text = "\n".join(corrections.get(row.id, row.content) for row in rows)
-    from app.modules.ocr.extractor import extract_document
-    result = extract_document(text, data.doc_type)
+    from app.modules.ocr.extractor import extract_document, guess_type
+    doc_type = guess_type(text) if data.doc_type == "auto" else data.doc_type
+    if doc_type is None:
+        raise AppError(422, "UNKNOWN_DOC_TYPE", "Chưa nhận ra loại giấy tờ, hãy chọn loại trong danh sách")
+    result = extract_document(text, doc_type)
     # Luu tren ban ghi dau tien de giu lien ket voi job va khong tao bang phu.
     rows[0].structured_json = result
     db.commit()
