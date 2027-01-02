@@ -177,9 +177,12 @@ export function Scan({ onDone }: { onDone?: (message: string) => void }) {
       try {
         const { id } = await uploadFile(file.uri);
         let job = await request<Job>("/jobs", { method: "POST", body: JSON.stringify({ file_id: id, type }) });
-        for (let i = 0; i < 120 && alive.current && (job.status === "pending" || job.status === "processing"); i++) {
+        // Máy chủ cho mỗi việc chạy tối đa 5 phút nên hỏi tới 5 phút rưỡi.
+        // Rớt mạng thoáng qua thì hỏi lại, vì việc vẫn đang chạy trên máy chủ.
+        for (let i = 0, lost = 0; i < 220 && alive.current && (job.status === "pending" || job.status === "processing"); i++) {
           await new Promise(done => setTimeout(done, 1500));
-          job = await request<Job>(`/jobs/${job.id}`);
+          try { job = await request<Job>(`/jobs/${job.id}`); lost = 0; }
+          catch (e) { if (++lost >= 5) throw e; }
         }
         if (!alive.current) return;
         if (job.status !== "done") failed++;
