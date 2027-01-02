@@ -189,3 +189,5 @@ button.more { display:none; }
 .tables table { border-collapse:collapse; background:var(--surface); }
 .tables caption { text-align:left; font-weight:500; padding-bottom:.25rem; }
 .tables td { border:1px solid var(--field); padding:.35rem .6rem; min-width:6rem; vertical-align:top; }
+.marks figure { margin:0; }
+.marks figcaption { font-size:.875rem; color:var(--muted); }
