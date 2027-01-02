@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { download, request } from "./api.ts";
+import { Ask } from "./Ask.tsx";
 import { Batch, MAX_FILES } from "./Batch.tsx";
 import { DrawPad } from "./DrawPad.tsx";
 
@@ -178,6 +179,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
         )}
         {job?.note && <p>{job.note}</p>}
         {job?.status === "done" && job.results.length > 0 && <Results key={job.id} job={job} />}
+        {job?.status === "done" && job.results.length > 0 && isText(job.type) && <Ask key={`ask-${job.id}`} jobId={job.id} />}
       </section>
     </>
   );

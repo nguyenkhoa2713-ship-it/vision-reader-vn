@@ -176,3 +176,9 @@ button.more { display:none; }
   .filters label:first-child { grid-column:1 / -1; }
   .filters:not(.open) label:not(:first-child) { display:none; }
 }
+
+/* Hỏi đáp và dịch */
+.ask form { display:flex; flex-wrap:wrap; gap:.75rem; width:auto; justify-self:stretch; padding:0; }
+.ask form input { flex:1 1 14rem; width:auto; }
+.answer { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.ask blockquote { margin:0; padding-left:.75rem; border-left:3px solid var(--mark); color:var(--muted); }
