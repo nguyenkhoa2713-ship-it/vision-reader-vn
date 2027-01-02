@@ -1,7 +1,10 @@
 """Trích xuất chữ in bằng Tesseract (tiếng Việt và tiếng Anh)."""
 from pathlib import Path
 
+import cv2
+import numpy as np
 import pytesseract
+from PIL import Image
 
 from app.core.config import settings
 from app.modules.jobs.images import load_gray, prepare
@@ -12,9 +15,46 @@ GOOD_WORD = 60  # độ tin cậy (0-100) để coi một từ là đọc đư�
 RETRY_BELOW = 0.7  # trung bình thấp hơn mức này thì thử xoay ảnh
 
 
+SMALL_TEXT = 9  # chữ thường cao dưới mức này (điểm ảnh) thì phóng to gấp đôi
+
+
+def enlarge_small_text(image):
+    """Ảnh chữ rất nhỏ thì phóng 2 lần. Chữ đã đủ lớn mà phóng thêm lại đọc kém đi."""
+    ink = cv2.adaptiveThreshold(np.array(image), 255, cv2.ADAPTIVE_THRESH_MEAN_C, cv2.THRESH_BINARY_INV, 31, 10)
+    boxes = cv2.connectedComponentsWithStats(ink)[2][1:]
+    width, height = boxes[:, cv2.CC_STAT_WIDTH], boxes[:, cv2.CC_STAT_HEIGHT]
+    letters = height[(height >= 4) & (width < height * 4)]  # bỏ hạt nhiễu và đường kẻ
+    if len(letters) == 0 or np.median(letters) >= SMALL_TEXT or max(image.size) > 2000:
+        return image
+    return image.resize((image.width * 2, image.height * 2), Image.Resampling.LANCZOS)
+
+
+def enhance(image):
+    """Làm đều sáng rồi chỉnh nghiêng (tối đa 5 độ) cho ảnh xám nền sáng.
+
+    Phải làm đều sáng trước: xoay ảnh còn tối sẽ sinh viền trắng làm Tesseract tách nền sai.
+    """
+    image = enlarge_small_text(image)
+    gray = np.array(image)
+    if np.median(gray) < 100:  # nền tối (chữ sáng): cách làm đều sáng này sẽ xoá mất chữ
+        return image
+    # ước lượng nền giấy trên ảnh đã lấp nét chữ; cạnh lọc đủ lớn để không khoét rỗng chữ tiêu đề
+    background = cv2.medianBlur(cv2.dilate(gray, np.ones((15, 15), np.uint8)), 51)
+    flat = Image.fromarray(cv2.divide(gray, background, scale=255))
+
+    ink = cv2.threshold(np.array(flat), 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    small = Image.fromarray(ink)
+    small.thumbnail((1000, 1000))
+    # góc đúng là góc làm các dòng chữ dồn gọn nhất theo hàng ngang
+    angle = max(np.arange(-5, 5.5, 0.5), key=lambda a: np.var(np.array(small.rotate(a), np.float64).sum(1)))
+    if abs(angle) < 0.5:
+        return flat
+    return flat.rotate(float(angle), expand=True, fillcolor=255, resample=Image.Resampling.BICUBIC)
+
+
 def pages(path: Path):
     if path.suffix != ".pdf":
-        yield load_gray(path)
+        yield enhance(load_gray(path))
         return
     import pypdfium2
 
