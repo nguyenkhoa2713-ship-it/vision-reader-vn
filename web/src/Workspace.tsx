@@ -3,6 +3,7 @@ import { download, request } from "./api.ts";
 import { Ask } from "./Ask.tsx";
 import { Batch, MAX_FILES } from "./Batch.tsx";
 import { DrawPad } from "./DrawPad.tsx";
+import { Table } from "./Table.tsx";
 
 type Result = { id: number; page: number; content: string; corrected_content: string | null;
   time_seconds?: number | null; bbox: number[] | null; confidence: number | null; low_confidence: boolean };
@@ -180,6 +181,7 @@ export function Workspace({ initial, source }: { initial?: Job; source?: Blob })
         {job?.note && <p>{job.note}</p>}
         {job?.status === "done" && job.results.length > 0 && <Results key={job.id} job={job} />}
         {job?.status === "done" && job.results.length > 0 && isText(job.type) && <Ask key={`ask-${job.id}`} jobId={job.id} />}
+        {job?.status === "done" && isText(job.type) && <Table key={`table-${job.id}`} jobId={job.id} />}
       </section>
     </>
   );

@@ -182,3 +182,10 @@ button.more { display:none; }
 .ask form input { flex:1 1 14rem; width:auto; }
 .answer { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .ask blockquote { margin:0; padding-left:.75rem; border-left:3px solid var(--mark); color:var(--muted); }
+
+/* Đọc bảng */
+.tables > div { min-width:0; }
+.table-scroll { overflow-x:auto; }
+.tables table { border-collapse:collapse; background:var(--surface); }
+.tables caption { text-align:left; font-weight:500; padding-bottom:.25rem; }
+.tables td { border:1px solid var(--field); padding:.35rem .6rem; min-width:6rem; vertical-align:top; }
