@@ -1,0 +1,104 @@
+# Mục tiêu và thiết kế ban đầu
+
+Viết trước khi làm, có chỗ khác với bản đang chạy. Bản đang chạy: xem [README](../README.md).
+
+## 1. Chức năng
+
+### Lõi
+- **Chữ số viết tay:** vẽ hoặc tải ảnh, hiện kết quả và xác suất.
+- **Trích xuất văn bản:** đọc chữ tiếng Việt, sắp đúng thứ tự, sao chép, xuất TXT/DOCX.
+- **Biển số xe:** tìm và đọc biển (cả biển 2 dòng), kiểm tra định dạng, lưu ảnh cắt và thời gian.
+- **Đầu vào:** ảnh, PDF, video, camera, vẽ tay; kiểm tra định dạng và dung lượng.
+
+### Hệ thống
+- **Tài khoản và phân quyền:** đăng ký, đăng nhập, đổi mật khẩu; admin khóa/mở tài khoản, gán vai trò.
+- **Hàng đợi:** xử lý nền, xem tiến độ, hủy, chạy lại khi lỗi.
+- **Lịch sử:** xem, tìm kiếm, lọc, xóa.
+- **Mobile:** đăng nhập, chụp, tải lên, xem và chia sẻ kết quả.
+- **Hỏi đáp tài liệu:** hỏi, tóm tắt, chỉ ra đoạn làm căn cứ.
+- **Sửa và train lại:** người dùng sửa, admin duyệt, so sánh và đổi phiên bản model.
+- **Quản trị:** thống kê lượt dùng, lỗi, độ chính xác.
+
+### Nâng cao
+- Chữ viết tay tiếng Việt.
+- Nhận dạng bảng biểu, công thức.
+- Phát hiện con dấu, chữ ký (chỉ tìm vị trí, không xác thực thật giả).
+- Phân loại tài liệu và bóc trường hóa đơn (ngày, tổng tiền, mã số thuế).
+- Dịch và đọc thành tiếng.
+- Tính phí bãi xe theo giờ vào ra.
+
+## 2. Thuật toán và model
+
+| Việc | Lựa chọn |
+|---|---|
+| Phân tích dữ liệu | Phân bố lớp, ảnh mẫu, PCA, t-SNE |
+| Tiền xử lý | Ảnh xám, Gaussian/median blur, CLAHE, Otsu, chỉnh nghiêng, biến đổi phối cảnh |
+| Tăng cường dữ liệu | Xoay, dịch, co giãn, làm mờ, đổi độ sáng |
+| Chữ số | KNN, SVM (so sánh), CNN (chính) |
+| Tìm dòng chữ | DBNet (PaddleOCR) |
+| Đọc chữ in, viết tay | VietOCR, fine-tune cho chữ viết tay |
+| Biển số | YOLO + NMS, OCR hoặc CRNN + CTC, luật định dạng |
+| Video | ByteTrack, bỏ phiếu qua nhiều khung hình |
+| Bảng, công thức | PP-Structure, pix2tex |
+| Con dấu, chữ ký | YOLO |
+| Phân loại, bóc trường | PhoBERT hoặc LayoutXLM |
+| Hỏi đáp | RAG: chia đoạn, embedding, truy hồi, mô hình ngôn ngữ |
+| Dịch, đọc thành tiếng | API dịch và TTS |
+| Đánh giá | Accuracy, confusion matrix, precision, recall, mAP, CER, WER, thời gian xử lý |
+
+## 3. Dữ liệu
+
+- MNIST: chữ số. Tham khảo [notebook của Chris Deotte](https://www.kaggle.com/code/cdeotte/25-million-images-0-99757-mnist).
+- VinText: chữ tiếng Việt trong ảnh.
+- UIT-HWDB: chữ viết tay tiếng Việt.
+- MC-OCR 2021: hóa đơn tiếng Việt.
+- Biển số, con dấu, chữ ký: tìm bộ công khai hoặc tự gán nhãn.
+
+## 4. Kiến trúc
+
+```
+Web (React) / Mobile (React Native, Expo)
+        |
+     FastAPI  ---- PostgreSQL
+        |
+   Redis + Celery
+        |
+  Worker chạy model
+```
+
+**Bảo mật cơ bản:** băm mật khẩu bằng bcrypt, xác thực JWT.
+
+**Bảng chính:** `users`, `jobs`, `results`, `corrections`, `model_versions`, `parking_sessions`.
+
+## 5. Lộ trình (ước lượng, làm bán thời gian)
+
+| Giai đoạn | Nội dung | Thời gian |
+|---|---|---|
+| 1 | Ba chức năng lõi, web | 10–12 tuần |
+| 2 | Phân quyền, lịch sử, hàng đợi | 4 tuần |
+| 3 | Mobile | 3–4 tuần |
+| 4 | Hỏi đáp, train lại, quản trị | 5 tuần |
+| 5 | Chức năng nâng cao | 3–5 tháng |
+
+Tổng khoảng 9–11 tháng nếu làm một mình. Mỗi giai đoạn phải chạy được trước khi sang giai đoạn sau.
+
+## 6. Cấu trúc thư mục dự kiến
+
+```
+backend/    API, worker
+web/        React
+mobile/     React Native (Expo)
+models/     mã train và đánh giá
+notebooks/  phân tích dữ liệu
+docs/       use case, thiết kế CSDL
+```
+
+## 7. Phần tích hợp thêm
+
+- Giữ lại mã nguồn, model ONNX, migration, test, CI và giao diện gốc.
+- Bổ sung API nhận dạng/kiểm tra biển số nhanh.
+- Bổ sung trích xuất trường dữ liệu offline cho hóa đơn, phiếu thu, đăng ký xe và CCCD.
+- Bổ sung lưu JSON có cấu trúc và hỗ trợ xuất TXT/DOCX/CSV/XLSX/PDF.
+- Bổ sung dashboard bãi xe và trang web Biển số, Trích xuất, Bãi xe, Quản trị.
+- Giữ PDF kiểm tra ban đầu cùng kế hoạch phát triển trong `docs/`.
+

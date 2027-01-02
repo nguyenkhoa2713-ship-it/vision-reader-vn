@@ -9,7 +9,7 @@ from PIL import Image
 from app.core.config import settings
 from app.modules.jobs.images import load_gray, prepare
 from app.modules.jobs.types import Detection, ModelError
-from app.modules.ocr.table import MAX_CELLS, find_grids, read_grid, remove_lines
+from app.modules.ocr.table import MAX_CELLS, find_grids, fix_digits, read_grid, remove_lines
 
 GOOD_WORD = 60  # độ tin cậy (0-100) để coi một từ là đọc được
 RETRY_BELOW = 0.7  # trung bình thấp hơn mức này thì thử xoay ảnh
@@ -152,5 +152,5 @@ def run(path: Path) -> tuple[str, list[Detection]]:
             cells += size
             text = read_with_tables(image, grids)
         if text:
-            results.append(Detection(text, confidence, page=number))
+            results.append(Detection(fix_digits(text), confidence, page=number))
     return name, results

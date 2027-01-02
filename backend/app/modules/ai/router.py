@@ -45,7 +45,16 @@ ASK = (
     'chép vào quote, rồi trả lời kèm đơn vị. Chỉ khi văn bản không hề nhắc tới điều được hỏi '
     'thì quote để rỗng và answer là "Không thấy trong tài liệu".'
 )
-SUMMARY = "Tóm tắt văn bản trong tối đa 5 ý. quote để chuỗi rỗng."
+SUMMARY = "Mỗi dòng của văn bản có số ở đầu. Chọn tối đa 5 dòng nêu ý chính nhất và trả về số của các dòng đó."
+SUMMARY_SCHEMA = {
+    "type": "object",
+    "properties": {"lines": {"type": "array", "items": {"type": "integer"}}},
+    "required": ["lines"],
+}
+SUMMARY_LINES = 5
+CODE_LINES = 10  # số dòng chứa mã được giữ thêm
+# mã kho, mã hàng, số chứng từ: chữ IN HOA và số nối bằng gạch, ví dụ KHO-A12, PN/2026/015
+CODE = re.compile(r"\b(?=[A-Z0-9/_-]*[A-Z])(?=[A-Z0-9/_-]*\d)[A-Z0-9]+(?:[-/_][A-Z0-9]+)+\b")
 LANGUAGES = {"en": "tiếng Anh", "vi": "tiếng Việt có dấu"}
 HINTS = {
     "en": "Dịch cả nhãn và tên dịch vụ, món hàng dù mất dấu (ví dụ \"Tam tinh\" là Subtotal, \"Cat Toc\" là Haircut).",
@@ -171,6 +180,36 @@ def money_mismatch(lines: list[str]) -> bool:
         amounts.append(int(digits))
     subtotal, voucher, total = amounts
     return max(subtotal - voucher, 0) != total
+
+
+def sentences(text: str) -> list[str]:
+    """Các dòng của văn bản, nối lại câu bị ngắt giữa chừng (dòng sau bắt đầu bằng chữ thường)."""
+    lines: list[str] = []
+    for line in (raw.strip() for raw in text.splitlines()):
+        if not line:
+            continue
+        if lines and line[0].islower() and not lines[-1].endswith((".", "!", "?", ":", ";")):
+            lines[-1] += " " + line
+        else:
+            lines.append(line)
+    return lines
+
+
+def extract_summary(lines: list[str], picked: list) -> str:
+    """Ghép tóm tắt từ chính các dòng gốc: mô hình chỉ chọn số dòng nên không thể bịa chữ.
+    Dòng có mã mà mô hình bỏ sót thì thêm vào, để không mất mã kho, mã hàng."""
+    chosen = list(dict.fromkeys(n - 1 for n in picked if type(n) is int and 0 < n <= len(lines)))[:SUMMARY_LINES]
+    if not chosen:
+        return ""
+    seen = {code for i in chosen for code in CODE.findall(lines[i])}
+    extra = 0
+    for i, line in enumerate(lines):
+        new = set(CODE.findall(line)) - seen
+        if new and extra < CODE_LINES:
+            chosen.append(i)
+            seen |= new
+            extra += 1
+    return "\n".join(lines[i] for i in sorted(set(chosen)))
 
 
 def split_parts(text: str, size: int) -> list[str]:
@@ -301,11 +340,23 @@ def ask(data: AskIn, user: User = Depends(get_current_user), db: Session = Depen
     limit(redis, user, data.job_id, "ask")
     if question:
         used = relevant(text, question)
-    task = ASK.format(question=question) if question else SUMMARY
+    if not question:
+        lines = sentences(used)
+        numbered = "\n".join(f"{i}. {line}" for i, line in enumerate(lines, 1))
+        try:
+            reply = json.loads(call_model(user, data.job_id, "ask", f"{wrap(numbered)}\n\n{SUMMARY}",
+                                          SYSTEM, SUMMARY_SCHEMA))
+            summary = extract_summary(lines, list(reply["lines"]))
+        except (ValueError, KeyError, TypeError):
+            summary = ""
+        if not summary:
+            raise AppError(503, "AI_BAD_REPLY", "Mô hình trả lời không đúng định dạng, hãy thử lại")
+        return AskOut(answer=summary, quote="", truncated=truncated, parts=parts)
+    task = ASK.format(question=question)
     try:
         reply = json.loads(call_model(user, data.job_id, "ask", f"{wrap(used)}\n\n{task}"))
         answer, quote = str(reply["answer"]).strip(), str(reply.get("quote") or "").strip()
-        if not answer and question:
+        if not answer:
             answer, quote = "Không thấy trong tài liệu", ""
     except (ValueError, KeyError, TypeError):
         answer, quote = "", ""

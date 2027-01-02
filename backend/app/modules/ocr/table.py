@@ -1,4 +1,6 @@
 """Đọc bảng có kẻ khung: nắn thẳng từng bảng, tìm đường kẻ bằng OpenCV rồi đọc từng ô bằng Tesseract."""
+import re
+
 import cv2
 import numpy as np
 import pytesseract
@@ -8,6 +10,16 @@ from app.core.config import settings
 
 MAX_CELLS = 300  # tổng số ô một lần đọc; mỗi ô gọi Tesseract một lần nên nhiều hơn thì quá chậm
 MARGIN = 6  # viền trắng quanh bảng đã nắn
+# số có dấu phân nhóm nghìn, có thể lẫn chữ S, O do đọc nhầm
+GROUPED = re.compile(r"(?<![\w-])[\dSOo]{1,3}(?:[.,][\dSOo]{3})+(?![\w-])")
+
+
+def fix_digits(text: str) -> str:
+    """"S.000" thành "5.000". Chỉ sửa khi cụm đó đã có ít nhất một chữ số thật."""
+    def fix(match: re.Match) -> str:
+        value = match.group()
+        return value.translate(str.maketrans("SOo", "500")) if re.search(r"\d", value) else value
+    return GROUPED.sub(fix, text)
 
 
 def binarize(gray: np.ndarray) -> np.ndarray:
@@ -73,7 +85,7 @@ def read_cell(cell: np.ndarray) -> str:
         return ""  # ô trống
     cell = cv2.resize(cell, None, fx=2, fy=2, interpolation=cv2.INTER_CUBIC)
     text = pytesseract.image_to_string(Image.fromarray(cell), lang=settings.ocr_lang, config="--psm 6", timeout=10)
-    return " ".join(text.split())
+    return fix_digits(" ".join(text.split()))
 
 
 def read_grid(table: np.ndarray, ys: list[int], xs: list[int], box: tuple | None = None) -> list[list[str]]:

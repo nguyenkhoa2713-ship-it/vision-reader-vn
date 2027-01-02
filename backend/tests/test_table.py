@@ -44,3 +44,10 @@ def test_khong_chon_huong_co_chu_nam_doc(monkeypatch):
     monkeypatch.setattr(engine.pytesseract, "image_to_data", fake)
     assert engine.read_page(Image.new("L", (300, 200), 255))[2] == 0  # đúng chiều thì giữ nguyên
     assert engine.read_page(Image.new("L", (200, 300), 255))[2] == 90  # bị xoay thật thì xoay lại
+
+
+def test_fix_digits_only_in_grouped_numbers():
+    from app.modules.ocr.table import fix_digits
+
+    assert fix_digits("Gia S.000 | 1O.OOO | 2,S00") == "Gia 5.000 | 10.000 | 2,500"
+    assert fix_digits("So S.OOO, ma KHO-S.000, muc S.1") == "So S.OOO, ma KHO-S.000, muc S.1"

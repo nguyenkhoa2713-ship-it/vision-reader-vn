@@ -129,7 +129,13 @@ header nav a { padding:0 .5rem; font-size:.92rem; }
 .crop { display:block; max-width:240px; max-height:120px; object-fit:contain; background:white; border:1px solid var(--line); border-radius:6px; }
 .json-result { max-width:100%; overflow:auto; padding:1rem; border-radius:8px; background:#101828; color:#e6edf3; font-size:.85rem; }
 .success { color:#067647; }
-@media(max-width:760px) { header { align-items:flex-start; } header nav { order:3; width:100%; } header span { display:none; } }
+/* Điện thoại: tên app và nút đăng xuất một hàng, menu một hàng vuốt ngang */
+@media (max-width:760px) {
+  header { gap:0 .65rem; padding:.25rem .75rem; }
+  header nav { order:3; width:100%; flex-wrap:nowrap; overflow-x:auto; }
+  header nav a { flex:none; }
+  header span { display:none; }
+}
 .drawpad { display:grid; justify-items:start; gap:.25rem; }
 .drawpad canvas { width:min(100%, 280px); height:auto; aspect-ratio:1; background:#fff; border:2px solid var(--field);
   border-radius:8px; cursor:crosshair; touch-action:none; }

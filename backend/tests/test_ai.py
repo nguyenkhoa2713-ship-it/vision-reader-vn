@@ -158,7 +158,7 @@ def test_summary_covers_the_whole_document(auth_client, monkeypatch):
     headers = sign_in(auth_client)
     job_id = make_done_job(auth_client, "\n".join(f"dong {i} " + "x" * 90 for i in range(200)))
     seen = []
-    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"quote": "", "answer": "y"}))
+    monkeypatch.setattr(ai, "chat", lambda *args: seen.append(args[0]) or json.dumps({"lines": [1]}))
     first = auth_client.post("/ai/ask", json={"job_id": job_id}, headers=headers).json()
     assert first["parts"] > 1 and first["truncated"]
     for part in range(1, first["parts"]):
@@ -170,3 +170,14 @@ def test_summary_covers_the_whole_document(auth_client, monkeypatch):
 def test_summary_does_not_silently_drop_labeled_lines():
     text = "\n".join(f"Dong {i}: nhap {i} thung" for i in range(1, 101))
     assert ai.key_lines(text) == ""  # để mô hình tóm tắt, không cắt còn 20 dòng
+
+
+def test_summary_copies_original_lines_and_keeps_codes(auth_client, monkeypatch):
+    headers = sign_in(auth_client)
+    text = "Bien ban kiem kho\nHang nhap du\nHang chuyen sang\nke phia sau\nVi tri: KHO-A12\nHet"
+    job_id = make_done_job(auth_client, text)
+    monkeypatch.setattr(ai, "chat", lambda *args: json.dumps({"lines": [1, 3, 99]}))
+    answer = auth_client.post("/ai/ask", json={"job_id": job_id}, headers=headers).json()["answer"]
+    assert answer == "Bien ban kiem kho\nHang chuyen sang ke phia sau\nVi tri: KHO-A12"
+    monkeypatch.setattr(ai, "chat", lambda *args: json.dumps({"lines": []}))
+    assert auth_client.post("/ai/ask", json={"job_id": job_id}, headers=headers).json()["code"] == "AI_BAD_REPLY"
