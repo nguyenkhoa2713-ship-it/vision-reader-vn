@@ -9,7 +9,7 @@ Dự án sinh viên: nhận ảnh, PDF, video hoặc nét vẽ, rồi trả ra v
 | Chức năng | Cách làm | Giới hạn |
 |---|---|---|
 | Đọc chữ in, chữ viết tay, chữ số; đọc biển số; trích xuất giấy tờ; lịch sử; xuất tệp | Tesseract, VietOCR, YOLO, regex | Chữ viết tay còn thử nghiệm, hay sai dấu |
-| Hỏi đáp, tóm tắt, dịch Việt/Anh | Ollama chạy tại máy (mặc định `qwen3.5:4b`) | Tài liệu dài chỉ đọc phần đầu; bản dịch cần đối chiếu |
+| Hỏi đáp, tóm tắt, dịch Việt/Anh | Ollama chạy tại máy (mặc định `qwen3.5:4b`) | Tài liệu dài: tóm tắt và dịch đi lần lượt từng phần, hỏi đáp chỉ đọc đoạn đầu và các đoạn liên quan; bản dịch cần đối chiếu |
 | Đọc bảng có kẻ khung | OpenCV nắn bảng, Tesseract đọc từng ô | Chưa xử lý ô gộp và bảng không kẻ khung |
 | Tìm con dấu đỏ, xanh | Màu và hình dạng | Logo có thể bị nhận nhầm; không xác định thật giả |
 | Tìm chữ ký | [Conditional-DETR của Tech4Humans](https://huggingface.co/tech4humans/conditional-detr-50-signature-detector) (Apache 2.0) | Có thể nhận nhầm tên viết tay; không xác minh của ai |
@@ -134,7 +134,7 @@ docker compose up --build
 
 API: http://localhost:8000/docs
 
-Lần build đầu phải tải model nên lâu. Hỏi đáp và dịch cần cài [Ollama](https://ollama.com) trên máy chủ, rồi chạy `ollama pull qwen3.5:4b`.
+Lần build đầu phải tải model nên lâu. Hỏi đáp và dịch cần cài [Ollama](https://ollama.com) trên máy chủ, rồi chạy `ollama pull qwen3.5:4b`. Nên chạy thêm `ollama pull bge-m3` để hỏi đáp tài liệu dài tìm đoạn theo nghĩa (chưa tải thì tìm theo từ khóa).
 
 ### Web
 
