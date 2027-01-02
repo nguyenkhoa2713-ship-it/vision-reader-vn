@@ -17,6 +17,7 @@ export function History() {
   const [error, setError] = useState("");
   const [opened, setOpened] = useState<{ job: Job; source?: Blob }>();
   const [deleting, setDeleting] = useState<number>();
+  const [more, setMore] = useState(false); // điện thoại: mở bộ lọc phụ
   const fail = (e: Error) => setError(e.message);
 
   useEffect(() => {
@@ -78,10 +79,11 @@ export function History() {
   }
 
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
+  const extra = Object.keys(filter).filter((key) => key !== "q").length;
   return (
     <>
       <h1>Lịch sử</h1>
-      <form key={Object.keys(filter).length ? "filtered" : "empty"} className="filters" onSubmit={search}>
+      <form key={Object.keys(filter).length ? "filtered" : "empty"} className={more ? "filters open" : "filters"} onSubmit={search}>
         <label>Tìm kiếm<input name="q" type="search" maxLength={100} placeholder="Tên tệp, nội dung" defaultValue={filter.q} /></label>
         <label>Loại
           <select name="type" defaultValue={filter.type}>
@@ -98,6 +100,9 @@ export function History() {
         <label>Từ ngày<input name="date_from" type="date" defaultValue={filter.date_from} /></label>
         <label>Đến ngày<input name="date_to" type="date" defaultValue={filter.date_to} /></label>
         <button>Tìm</button>
+        <button type="button" className="secondary more" aria-expanded={more} onClick={() => setMore(!more)}>
+          {more ? "Ẩn bộ lọc" : extra ? `Bộ lọc (${extra})` : "Bộ lọc"}
+        </button>
         {Object.keys(filter).length > 0 && (
           <button type="button" className="link" onClick={() => { setFilter({}); setPage(1); }}>Xóa bộ lọc</button>
         )}
@@ -105,6 +110,7 @@ export function History() {
 
       {error && <p className="error" role="alert">{error}</p>}
       {!data && !error && <div className="skeleton" role="status" aria-label="Đang tải lịch sử" />}
+      {!data && error && <button className="secondary" onClick={() => setVersion(version + 1)}>Thử lại</button>}
       {data && data.total === 0 && (
         <p>{Object.keys(filter).length ? "Không có mục nào khớp bộ lọc." : <>Chưa có gì. <a href="#">Tải ảnh đầu tiên</a></>}</p>
       )}
@@ -125,7 +131,7 @@ export function History() {
                 </>
               ) : (
                 <>
-                  <button onClick={() => open(item)}>Mở</button>
+                  <button className="secondary" onClick={() => open(item)}>Mở</button>
                   <button className="link" onClick={() => setDeleting(item.id)}>Xóa</button>
                 </>
               )}

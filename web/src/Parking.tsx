@@ -25,13 +25,14 @@ export function Parking() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState<string>(); // nhóm lượt xe đã tải xong
 
   async function load() {
     try {
       const [summary, rows] = await Promise.all([
         request<Dashboard>("/parking/dashboard"), request<Session[]>(`/parking/sessions?state=${state}`),
       ]);
-      setDashboard(summary); setSessions(rows); setError("");
+      setDashboard(summary); setSessions(rows); setLoaded(state); setError("");
     } catch (e) { setError((e as Error).message); }
   }
   useEffect(() => { load(); }, [state]);
@@ -129,6 +130,7 @@ export function Parking() {
 
   return <section>
     <h1>Quản lý bãi xe</h1>
+    {!dashboard && !error && <div className="skeleton" role="status" aria-label="Đang tải bãi xe" />}
     {dashboard && <div className="metric-grid">
       <div><small>Xe đang gửi</small><strong>{dashboard.open_count}</strong></div>
       <div><small>Lượt vào hôm nay</small><strong>{dashboard.entries_today}</strong></div>
@@ -149,31 +151,10 @@ export function Parking() {
     </div>
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="error">{error}</p>}
     {viewing && <Photos key={`${viewing.id}-${viewing.photos.join()}`} session={viewing} load={fetchBlob} onClose={() => setViewing(undefined)} />}
-    {config && <form className="upload" onSubmit={saveConfig}>
-      <h2>Giá gửi xe</h2>
-      <div className="field-grid">{fields.map(([key, label, min, max]) => <label key={key}>{label}
-        <input type="number" required min={min} max={max} value={Number.isNaN(config[key]) ? "" : config[key]}
-          onChange={e => setConfig({ ...config, [key]: e.target.valueAsNumber })} />
-      </label>)}</div>
-      <small>Phụ thu tính mỗi lần xe gửi qua 0 giờ và cộng thêm ngoài mức tối đa.</small>
-      <button disabled={busy}>Lưu giá</button>
-    </form>}
-    <Passes />
-    <form className="upload" onSubmit={addBlock}>
-      <h2>Danh sách chặn</h2>
-      <div className="field-grid">
-        <label>Biển số cần chặn<input required value={block.plate} onChange={e => setBlock({ ...block, plate: e.target.value.toUpperCase() })} /></label>
-        <label>Lý do (không bắt buộc)<input maxLength={200} value={block.reason} onChange={e => setBlock({ ...block, reason: e.target.value })} /></label>
-      </div>
-      <button disabled={busy || !block.plate.trim()}>Chặn biển này</button>
-      <ul className="history">{blocks.map(b => <li key={b.plate}><div><strong>{b.plate}</strong><small>{b.reason || "Không ghi lý do"}</small></div>
-        <button type="button" className="link" disabled={busy} onClick={() => removeBlock(b.plate)}>Gỡ chặn</button></li>)}</ul>
-      {!blocks.length && <small>Chưa chặn biển nào.</small>}
-    </form>
     <div className="actions"><h2>Lịch sử lượt xe</h2><select value={state} onChange={e => setState(e.target.value as typeof state)}>
       <option value="open">Đang gửi</option><option value="closed">Đã ra</option><option value="unmatched">Cần xử lý</option>
     </select><button className="link" onClick={load}>Làm mới</button></div>
-    <ul className="history">{sessions.map(s => <li key={s.id}><div><strong>{s.plate}</strong>
+    <ul className="history">{loaded === state && sessions.map(s => <li key={s.id}><div><strong>{s.plate}</strong>
       <small>Vào: {s.time_in ? new Date(s.time_in).toLocaleString("vi-VN") : "Thiếu lượt vào"}</small>
       <small>Ra: {s.time_out ? new Date(s.time_out).toLocaleString("vi-VN") : "Chưa ra"}</small>
       </div><strong>{s.fee == null ? "—" : `${s.fee.toLocaleString("vi-VN")} đ`}</strong>
@@ -191,6 +172,31 @@ export function Parking() {
           {!s.time_in && <button className="link" onClick={() => { setDeleting(s.id); setEditing(undefined); }}>Xóa</button>}
         </>}
       </div></li>)}</ul>
-    {!sessions.length && <p>Chưa có lượt xe trong nhóm này.</p>}
+    {loaded === state ? !sessions.length && <p>Chưa có lượt xe trong nhóm này.</p> : !error && <div className="skeleton" role="status" aria-label="Đang tải lượt xe" />}
+    <details className="group"><summary>Giá gửi xe</summary>
+    {config ? <form className="upload" onSubmit={saveConfig}>
+      <div className="field-grid">{fields.map(([key, label, min, max]) => <label key={key}>{label}
+        <input type="number" required min={min} max={max} value={Number.isNaN(config[key]) ? "" : config[key]}
+          onChange={e => setConfig({ ...config, [key]: e.target.valueAsNumber })} />
+      </label>)}</div>
+      <small>Phụ thu tính mỗi lần xe gửi qua 0 giờ và cộng thêm ngoài mức tối đa.</small>
+      <button disabled={busy}>Lưu giá</button>
+    </form> : <p className="upload">{error ? "Chưa tải được bảng giá." : "Đang tải…"}</p>}
+    </details>
+    <details className="group"><summary>Vé tháng</summary>
+    <Passes />
+    </details>
+    <details className="group"><summary>Danh sách chặn</summary>
+    <form className="upload" onSubmit={addBlock}>
+      <div className="field-grid">
+        <label>Biển số cần chặn<input required value={block.plate} onChange={e => setBlock({ ...block, plate: e.target.value.toUpperCase() })} /></label>
+        <label>Lý do (không bắt buộc)<input maxLength={200} value={block.reason} onChange={e => setBlock({ ...block, reason: e.target.value })} /></label>
+      </div>
+      <button disabled={busy || !block.plate.trim()}>Chặn biển này</button>
+      <ul className="history">{blocks.map(b => <li key={b.plate}><div><strong>{b.plate}</strong><small>{b.reason || "Không ghi lý do"}</small></div>
+        <button type="button" className="link" disabled={busy} onClick={() => removeBlock(b.plate)}>Gỡ chặn</button></li>)}</ul>
+      {!blocks.length && <small>Chưa chặn biển nào.</small>}
+    </form>
+    </details>
   </section>;
 }

@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { c } from "./theme";
 
 export function Segmented<K extends string>({ options, value, onChange, grid }: { options: readonly (readonly [K, string])[]; value: K; onChange: (key: K) => void; grid?: boolean }) {
@@ -10,8 +10,8 @@ export function Segmented<K extends string>({ options, value, onChange, grid }: 
   </View>;
 }
 
-export function CaptureBox({ title, hint, onPress }: { title: string; hint: string; onPress: () => void }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={title} style={s.box} onPress={onPress}>
+export function CaptureBox({ title, hint, onPress, compact }: { title: string; hint: string; onPress: () => void; compact?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={title} style={[s.box, compact && s.compact]} onPress={onPress}>
     <Text style={s.boxTitle}>{title}</Text>
     <Text style={s.hint}>{hint}</Text>
     {[s.tl, s.tr, s.bl, s.br].map((corner, i) => <View key={i} style={[s.corner, corner]} />)}
@@ -22,7 +22,20 @@ export function Btn({ title, onPress }: { title: string; onPress: () => void }) 
   return <Pressable accessibilityRole="button" style={s.btn} onPress={onPress}><Text style={s.btnText}>{title}</Text></Pressable>;
 }
 
+/** Trạng thái đang tải, trống hoặc lỗi của một danh sách. Có onRetry thì hiện nút thử lại. */
+export function State({ text, loading, onRetry }: { text?: string; loading?: boolean; onRetry?: () => void }) {
+  if (!loading && !text && !onRetry) return null; // không có gì để báo thì không chiếm chỗ
+  return <View style={s.state} accessibilityLiveRegion="polite">
+    {loading && <ActivityIndicator color={c.blue} />}
+    {!!text && <Text style={s.hint}>{text}</Text>}
+    {onRetry && <View style={s.retry}><Btn title="Thử lại" onPress={onRetry} /></View>}
+  </View>;
+}
+
 const s = StyleSheet.create({
+  state: { alignItems: "center", gap: 10, paddingVertical: 12 },
+  retry: { flexDirection: "row", alignSelf: "stretch" },
+  compact: { minHeight: 88, padding: 12 },
   track: { flexDirection: "row", gap: 4, padding: 4, borderRadius: 12, backgroundColor: c.line },
   grid: { flexWrap: "wrap" },
   item: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", paddingHorizontal: 6, borderRadius: 8 },

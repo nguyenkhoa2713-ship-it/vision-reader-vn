@@ -52,6 +52,7 @@ export function Settings() {
   const [asking, setAsking] = useState("");
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   async function run(work: () => Promise<string>) {
     setBusy(true); setStatus("Đang xử lý…");
@@ -65,6 +66,7 @@ export function Settings() {
     setPrice(Object.fromEntries(PRICES.map(([k]) => [k, String(config[k])])));
     setPasses(await request<Pass[]>("/parking/passes"));
     setBlocks(await request<Block[]>("/parking/blocks"));
+    setLoaded(true);
     return "";
   };
   useEffect(() => { run(load); }, []);
@@ -110,17 +112,26 @@ export function Settings() {
         <View style={s.grow}><Text style={s.plate}>{row.plate}</Text><Text style={s.small}>{row.detail}</Text></View>
         <Action danger disabled={busy} title={asking === row.plate ? "Bấm lần nữa" : "Xóa"} onPress={() => remove(kind, row.plate)} />
       </View>)
-    : <Text style={s.small}>Danh sách đang trống.</Text>;
+    : <Text style={s.small}>{loaded ? "Danh sách đang trống." : busy ? "Đang tải…" : "Chưa tải được danh sách."}</Text>;
+
+  const message = !!status && <Text style={s.status} accessibilityLiveRegion="polite">{status}</Text>;
+  const priceFields = (from: number, to: number) => PRICES.slice(from, to).map(([k, label]) => <Field key={k} label={label} keyboardType="number-pad" value={price![k]}
+    onChangeText={v => setPrice({ ...price!, [k]: v })} />);
 
   return <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
     <Segmented options={[["price", "Bảng giá"], ["pass", "Vé tháng"], ["block", "Chặn biển"], ["api", "API Key"]] as const} value={part}
       onChange={key => { setPart(key); setPlate(""); setNote(""); setStatus(""); setAsking(""); }} />
-    {!!status && <Text style={s.status} accessibilityLiveRegion="polite">{status}</Text>}
     {part === "price" && (price ? <>
-      {PRICES.map(([k, label]) => <Field key={k} label={label} keyboardType="number-pad" value={price[k]}
-        onChangeText={v => setPrice({ ...price, [k]: v })} />)}
+      <Text style={s.group}>Tính tiền theo lượt</Text>
+      {priceFields(0, 3)}
+      <Text style={s.group}>Phụ thu và giới hạn</Text>
+      {priceFields(3, PRICES.length)}
       <Action title="Lưu bảng giá" disabled={busy} onPress={savePrice} />
-    </> : <Action title="Tải lại" disabled={busy} onPress={() => run(load)} />)}
+      {message}
+    </> : <>
+      {message}
+      {!busy && <Action title="Tải lại" disabled={busy} onPress={() => run(load)} />}
+    </>)}
     {part === "api" && <><ApiKeys /><Webhook /></>}
     {(part === "pass" || part === "block") && <>
       <Field label="Biển số" autoCapitalize="characters" maxLength={15} value={plate} onChangeText={v => setPlate(v.toUpperCase())} />
@@ -130,10 +141,12 @@ export function Settings() {
       <Field label="Từ ngày (năm-tháng-ngày)" value={from} onChangeText={setFrom} />
       <Field label="Đến hết ngày" value={to} onChangeText={setTo} />
       <Action title="Lưu vé tháng" disabled={busy || !plate} onPress={savePass} />
+      {message}
       {rows("passes", passes.map(p => ({ plate: p.plate, detail: `${p.owner || "Không ghi tên"} · ${p.start_date} → ${p.end_date}` })))}
     </>}
     {part === "block" && <>
       <Action title="Chặn biển này" disabled={busy || !plate} onPress={saveBlock} />
+      {message}
       {rows("blocks", blocks.map(b => ({ plate: b.plate, detail: b.reason || "Không ghi lý do" })))}
     </>}
   </ScrollView>;
@@ -141,10 +154,7 @@ export function Settings() {
 
 const s = StyleSheet.create({
   body: { padding: 20, gap: 14 },
-  chips: { flexDirection: "row", gap: 8 },
-  chip: { minHeight: 44, justifyContent: "center", paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: c.blue, backgroundColor: c.surface },
-  chipOn: { backgroundColor: c.blue },
-  chipOnText: { color: c.surface },
+  group: { fontSize: 18, fontWeight: "800", color: c.black, marginTop: 6 },
   field: { gap: 6 },
   label: { fontSize: 14, fontWeight: "600", color: c.ink },
   input: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 14, fontSize: 16, color: c.ink },

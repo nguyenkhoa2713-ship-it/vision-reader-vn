@@ -18,7 +18,7 @@ button { min-height:44px; font:inherit; font-weight:500; cursor:pointer; backgro
 button:disabled { opacity:.6; cursor:wait; }
 .password { display:flex; gap:.5rem; }
 button.link { min-width:44px; background:none; color:var(--blue); padding:.25rem .5rem; }
-button:not(.link, .danger):hover:enabled { background:var(--blue-dark); }
+button:not(.link, .danger, .secondary):hover:enabled { background:var(--blue-dark); }
 button.link:hover:enabled { text-decoration:underline; }
 :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
 .error { color:var(--red); margin:0; }
@@ -159,4 +159,20 @@ h1 { font-size:1.75rem; font-weight:700; }
   #root > :not(header) { grid-column:2; }
   #root > header { grid-column:1; grid-row:1 / span 20; }
   .page { width:100%; max-width:64rem; }
+}
+
+/* Đợt 3: nút phụ, nhóm thu gọn, bộ lọc điện thoại */
+button.secondary { background:var(--surface); color:var(--blue); border:1px solid var(--blue); }
+button.secondary:hover:enabled { background:var(--soft); }
+.page section > button.secondary { justify-self:start; }
+summary { min-height:44px; display:flex; align-items:center; gap:.5rem; cursor:pointer; font-weight:700; }
+summary::before { content:"+"; width:1rem; color:var(--blue); }
+details[open] > summary::before { content:"−"; }
+.group > summary { font-size:1.15rem; padding:.25rem 1rem; background:var(--surface); border:1px solid var(--line); border-radius:8px; }
+.group[open] > summary { margin-bottom:.5rem; }
+button.more { display:none; }
+@media (max-width:640px) {
+  button.more { display:block; }
+  .filters label:first-child { grid-column:1 / -1; }
+  .filters:not(.open) label:not(:first-child) { display:none; }
 }

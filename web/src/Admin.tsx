@@ -18,6 +18,7 @@ export function Admin() {
   const [errors, setErrors] = useState<Array<Record<string, unknown>>>([]);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
   async function load() {
     setError("");
     try {
@@ -26,6 +27,7 @@ export function Admin() {
       if (tab === "stats") setStats(await request<Record<string, unknown>>("/admin/stats"));
       if (tab === "errors") setErrors(await request<Array<Record<string, unknown>>>("/admin/errors"));
     } catch (e) { setError((e as Error).message); }
+    setLoading(false);
   }
   useEffect(() => { load(); }, [tab]);
   const [image, setImage] = useState<{ id: number; url: string; type: string }>();
@@ -47,10 +49,13 @@ export function Admin() {
   }
   return <section>
     <h1>Quản trị hệ thống</h1>
-    <div className="actions">{(["users", "corrections", "stats", "errors"] as const).map(x => <button className={tab === x ? "" : "link"} key={x} onClick={() => { setTab(x); setMessage(""); }}>
+    <div className="actions">{(["users", "corrections", "stats", "errors"] as const).map(x => <button className={tab === x ? "" : "link"} key={x} onClick={() => { if (x !== tab) { setLoading(true); setTab(x); } setMessage(""); }}>
       {{ users: "Tài khoản", corrections: "Duyệt bản sửa", stats: "Thống kê", errors: "Lỗi xử lý" }[x]}
     </button>)}</div>
     {message && <p role="status">{message}</p>}{error && <p role="alert" className="error">{error}</p>}
+    {error && <button className="secondary" onClick={() => { setLoading(true); load(); }}>Thử lại</button>}
+    {loading && <div className="skeleton" role="status" aria-label="Đang tải" />}
+    {!loading && !error && tab === "users" && !users.length && <p>Chưa có tài khoản nào.</p>}
     {tab === "users" && <ul className="history">{users.map(u => <li key={u.id}><div><strong>{u.email}</strong><small>{u.role} · {u.status}</small></div>
       <div className="actions"><button className="link" onClick={() => updateUser(u.id, { role: u.role === "admin" ? "user" : "admin" })}>{u.role === "admin" ? "Hạ quyền" : "Cấp admin"}</button>
         <button className="link" onClick={() => updateUser(u.id, { status: u.status === "active" ? "locked" : "active" })}>{u.status === "active" ? "Khóa" : "Mở khóa"}</button></div></li>)}</ul>}
@@ -62,7 +67,7 @@ export function Admin() {
         : image.type.startsWith("video/") ? <video className="source" src={image.url} controls />
         : <a href={image.url} download={`ban-sua-${c.id}.pdf`}>Tải tệp PDF gốc</a>)}
     </li>)}</ul>}
-    {tab === "corrections" && !corrections.length && <p>Không có bản sửa nào đang chờ duyệt.</p>}
+    {!loading && !error && tab === "corrections" && !corrections.length && <p>Không có bản sửa nào đang chờ duyệt.</p>}
     {tab === "stats" && stats && Object.entries(stats).map(([group, value]) => <div key={group} className="stat-group">
       <h2>{GROUPS[group] ?? group}</h2>
       <div className="metric-grid">{Object.entries(typeof value === "object" && value ? value : { "Tổng số": value }).map(([key, n]) =>
@@ -70,6 +75,6 @@ export function Admin() {
     </div>)}
     {tab === "errors" && <ul className="history">{errors.map(e => <li key={String(e.job_id)}><div><strong>Công việc #{String(e.job_id)} · {NAMES[String(e.type)] ?? String(e.type)}</strong>
       <small>Mã lỗi: {String(e.error_code)} · Người dùng #{String(e.user_id)} · {new Date(String(e.updated_at)).toLocaleString("vi-VN")}</small></div></li>)}</ul>}
-    {tab === "errors" && !errors.length && <p>Không có công việc nào bị lỗi.</p>}
+    {!loading && !error && tab === "errors" && !errors.length && <p>Không có công việc nào bị lỗi.</p>}
   </section>;
 }

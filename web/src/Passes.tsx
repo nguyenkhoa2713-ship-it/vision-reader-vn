@@ -41,7 +41,6 @@ export function Passes() {
   const status = (p: Pass) => p.end_date < day() ? "Hết hạn" : p.start_date > day() ? "Chưa tới ngày" : "Còn hạn";
 
   return <form className="upload" onSubmit={submit}>
-    <h2>Vé tháng</h2>
     <div className="field-grid">
       <label>Biển số đăng ký<input required value={form.plate} onChange={e => setForm({ ...form, plate: e.target.value.toUpperCase() })} /></label>
       <label>Chủ xe (không bắt buộc)<input maxLength={100} value={form.owner} onChange={e => setForm({ ...form, owner: e.target.value })} /></label>

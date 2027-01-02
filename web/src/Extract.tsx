@@ -5,6 +5,13 @@ type DocType = "invoice" | "receipt" | "vehicle_registration" | "cccd";
 type Extracted = { job_id: number; result_id: number; doc_type: DocType; fields: Record<string, string | null>;
   found_fields: number; total_fields: number; needs_manual_review: boolean; method: string };
 const labels: Record<DocType, string> = { invoice: "Hóa đơn", receipt: "Phiếu thu", vehicle_registration: "Đăng ký xe", cccd: "Căn cước công dân" };
+const names: Record<string, string> = {
+  invoice_number: "Số hóa đơn", receipt_number: "Số phiếu", issue_date: "Ngày lập", tax_code: "Mã số thuế",
+  seller: "Đơn vị bán", total_amount: "Tổng tiền", vat: "Thuế GTGT", payer: "Người nộp", reason: "Lý do nộp",
+  amount: "Số tiền", plate: "Biển số", owner: "Chủ xe", chassis_number: "Số khung", engine_number: "Số máy",
+  brand: "Nhãn hiệu", id_number: "Số căn cước", full_name: "Họ tên", birth_date: "Ngày sinh",
+  gender: "Giới tính", hometown: "Quê quán", residence: "Nơi thường trú",
+};
 
 export function Extract() {
   const [jobId, setJobId] = useState("");
@@ -48,11 +55,11 @@ export function Extract() {
     {result && <div className="upload">
       <h2>{labels[result.doc_type]} · Công việc #{result.job_id}</h2>
       <p>{result.found_fields}/{result.total_fields} trường được tìm thấy. {result.needs_manual_review ? "Cần kiểm tra và chỉnh sửa thủ công." : "Đã tìm thấy các trường theo mẫu."}</p>
-      <div className="field-grid">{Object.entries(result.fields).map(([key, value]) => <label key={key}>{key.replaceAll("_", " ")}
+      <div className="field-grid">{Object.entries(result.fields).map(([key, value]) => <label key={key}>{names[key] ?? key.replaceAll("_", " ")}
         <input value={value ?? ""} readOnly placeholder="Không tìm thấy trong nội dung OCR" />
       </label>)}</div>
-      <button type="button" onClick={copy}>Sao chép JSON</button>
-      <pre className="json-result">{JSON.stringify(result.fields, null, 2)}</pre>
+      <button type="button" className="secondary" onClick={copy}>Sao chép JSON</button>
+      <details><summary>Xem JSON</summary><pre className="json-result">{JSON.stringify(result.fields, null, 2)}</pre></details>
       <small>Phương pháp: {result.method}. Kết quả regex là gợi ý, không thay thế việc xác minh giấy tờ.</small>
     </div>}
   </section>;

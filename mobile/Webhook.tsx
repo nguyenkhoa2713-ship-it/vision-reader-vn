@@ -9,6 +9,7 @@ export function Webhook() {
   const [secret, setSecret] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   async function run(work: () => Promise<void>) {
     setBusy(true); setError("");
@@ -16,7 +17,7 @@ export function Webhook() {
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
-  useEffect(() => { run(async () => setSaved((await request<{ url: string | null }>("/webhook")).url ?? "")); }, []);
+  useEffect(() => { run(async () => { setSaved((await request<{ url: string | null }>("/webhook")).url ?? ""); setLoaded(true); }); }, []);
 
   const save = () => run(async () => {
     const made = await request<{ url: string; secret: string }>("/webhook", { method: "PUT", body: JSON.stringify({ url: url.trim() }) });
@@ -30,7 +31,7 @@ export function Webhook() {
   return <View style={s.box}>
     <Text style={s.title}>Webhook</Text>
     <Text style={s.small}>Khi đọc xong, máy chủ gửi mã công việc và trạng thái tới địa chỉ này.</Text>
-    <Text style={s.small}>{saved ? `Đang dùng: ${saved}` : "Chưa đăng ký."}</Text>
+    <Text style={s.small}>{saved ? `Đang dùng: ${saved}` : loaded ? "Chưa đăng ký." : busy ? "Đang tải…" : "Chưa kiểm tra được đăng ký."}</Text>
     <TextInput style={s.input} accessibilityLabel="Địa chỉ webhook" placeholder="https://…" autoCapitalize="none" autoCorrect={false} keyboardType="url" value={url} onChangeText={setUrl} />
     <Pressable accessibilityRole="button" disabled={busy || !url.trim()} style={[s.button, (busy || !url.trim()) && s.off]} onPress={save}>
       <Text style={s.buttonText}>Lưu webhook</Text>

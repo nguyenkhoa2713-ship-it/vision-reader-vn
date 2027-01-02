@@ -12,10 +12,11 @@ export function ApiKeys() {
   const [asking, setAsking] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(false);
 
   async function run(work: () => Promise<unknown>) {
     setBusy(true); setError("");
-    try { await work(); setKeys(await request<Key[]>("/api-keys")); }
+    try { await work(); setKeys(await request<Key[]>("/api-keys")); setLoaded(true); }
     catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   }
@@ -45,6 +46,7 @@ export function ApiKeys() {
         <Text style={s.key} selectable>{fresh}</Text>
       </View>
     </View>}
+    {!keys.length && <Text style={s.small}>{loaded ? "Chưa có khóa nào." : busy ? "Đang tải…" : "Chưa tải được danh sách khóa."}</Text>}
     {keys.map(k => <View key={k.id} style={s.row}>
       <View style={s.grow}><Text style={s.name}>{k.name}</Text><Text style={s.small}>{k.prefix}…</Text></View>
       <Pressable accessibilityRole="button" disabled={busy} style={s.danger} onPress={() => revoke(k.id)}>

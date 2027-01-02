@@ -68,7 +68,7 @@ export function PlateQuick() {
     <form className="upload" onSubmit={validate}>
       <h2>Kiểm tra định dạng biển số</h2>
       <label>Biển số<input value={plate} onChange={e => setPlate(e.target.value)} placeholder="Ví dụ: 30A12345" required /></label>
-      <button disabled={busy || !plate.trim()}>Kiểm tra</button>
+      <button className="secondary" disabled={busy || !plate.trim()}>Kiểm tra</button>
       {validation && <p role="status" className={validation.valid_format ? "success" : "error"}>{validation.message}{validation.normalized ? `: ${validation.normalized}` : ""}</p>}
     </form>
     {error && <p role="alert" className="error">{error}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Btn, CaptureBox, Segmented } from "./ui";
+import { Btn, CaptureBox, Segmented, State as Notice } from "./ui";
 import { c } from "./theme";
 import { ActivityIndicator, Pressable, ScrollView, Share, Platform, StyleSheet, Text, TextInput, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
@@ -88,6 +88,7 @@ function Card({ item }: { item: Output }) {
   const [busy, setBusy] = useState(false);
   const [tool, setTool] = useState<Tool>();
   const [full, setFull] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const text = item.done ? results.map(current).join("\n") : item.text;
   const unsure = item.done ? results.some(r => r.low_confidence && r.corrected_content === null) : item.unsure;
 
@@ -135,11 +136,14 @@ function Card({ item }: { item: Output }) {
     <View style={s.chips}>
       {draft ? <><Chip title="Lưu" on onPress={save} /><Chip title="Hủy" onPress={() => !busy && setDraft(undefined)} /></> : <>
         {item.done && <Chip title="Sửa" onPress={() => { setStatus(""); setDraft(results.map(current)); }} />}
-        {item.done && <Chip title="Xuất Word" onPress={() => save_as("docx")} />}
-        {item.done && <Chip title="Xuất Excel" onPress={() => save_as("xlsx")} />}
         <Chip title="Chia sẻ hoặc sao chép" onPress={() => Share.share({ message: text })} />
+        {item.done && <Chip title="Xuất tệp" on={exporting} onPress={() => setExporting(!exporting)} />}
       </>}
     </View>
+    {exporting && !draft && item.done && <View style={s.chips}>
+      <Chip title="Word (.docx)" onPress={() => save_as("docx")} />
+      <Chip title="Excel (.xlsx)" onPress={() => save_as("xlsx")} />
+    </View>}
     {!!status && <Text style={s.small}>{status}</Text>}
     {!draft && !!text && <Reader key={`doc-${text}`} text={text} />}
     {/* Ẩn bằng style chứ không gỡ, để đổi nhóm không mất kết quả đã chạy */}
@@ -211,7 +215,7 @@ export function Scan({ onDone }: { onDone?: (message: string) => void }) {
 
   return <ScrollView contentContainerStyle={s.body}>
     <Segmented grid options={Object.entries(TYPES) as [Type, string][]} value={type} onChange={key => !busy && setType(key)} />
-    <CaptureBox title="Chụp ảnh để đọc chữ" hint="Đặt giấy phẳng, đủ sáng" onPress={() => !busy && pick("camera")} />
+    <CaptureBox compact={!!outputs.length} title="Chụp ảnh để đọc chữ" hint="Đặt giấy phẳng, đủ sáng" onPress={() => !busy && pick("camera")} />
     <View style={s.chips}>
       <Btn title="Chọn ảnh" onPress={() => !busy && pick("gallery")} />
       {(type === "ocr" || type === "ocr_en") && <Btn title="Chọn PDF" onPress={() => !busy && pick("pdf")} />}
@@ -222,31 +226,82 @@ export function Scan({ onDone }: { onDone?: (message: string) => void }) {
   </ScrollView>;
 }
 
+const KIND_FILTER = [["", "Tất cả"], ["ocr", "Chữ in"], ["ocr_en", "In tiếng Anh"], ["hand", "Viết tay"], ["digit", "Chữ số"], ["plate", "Biển số"]] as const;
+const STATUS_FILTER = [["", "Tất cả"], ["done", "Xong"], ["failed", "Lỗi"], ["pending", "Đang chờ"], ["processing", "Đang xử lý"], ["cancelled", "Đã hủy"]] as const;
+const RANGES = [["", "Tất cả"], ["0", "Hôm nay"], ["6", "7 ngày"], ["29", "30 ngày"]] as const;
+type Filter = { q: string; type: (typeof KIND_FILTER)[number][0]; status: (typeof STATUS_FILTER)[number][0]; range: (typeof RANGES)[number][0] };
+const NO_FILTER: Filter = { q: "", type: "", status: "", range: "" };
+
+// Tự ghép chuỗi truy vấn; range là số ngày lùi lại tính từ hôm nay, theo giờ Việt Nam
+const historyPath = (filter: Filter, page: number) => {
+  const from = filter.range && new Date(Date.now() + 7 * 3600e3 - Number(filter.range) * 86400e3).toISOString().slice(0, 10);
+  return "/results?" + Object.entries({ page: String(page), q: filter.q, type: filter.type, status: filter.status, date_from: from })
+    .filter(([, value]) => value).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&");
+};
+
 export function History() {
   const [items, setItems] = useState<Item[]>([]);
   const [open, setOpen] = useState<Output>();
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc thì về trang 1 trong cùng một lần cập nhật
+  const [{ filter, page }, setQuery] = useState({ filter: NO_FILTER, page: 1 });
+  const [search, setSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [total, setTotal] = useState(0);
-  const [status, setStatus] = useState("Đang tải…");
+  const [loading, setLoading] = useState(true);
+  const [status, setStatus] = useState("");
+  const [failed, setFailed] = useState(false); // lỗi tải danh sách thì cho thử lại
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    request<{ items: Item[]; total: number }>(`/results?page=${page}`).then(data => {
+    let stale = false;
+    setLoading(true); setStatus(""); setFailed(false);
+    if (page === 1) setItems([]);
+    request<{ items: Item[]; total: number }>(historyPath(filter, page)).then(data => {
+      if (stale) return;
       setItems(list => page === 1 ? data.items : [...list, ...data.items]);
-      setTotal(data.total); setStatus(data.total ? "" : "Chưa có lần nhận dạng nào.");
-    }, (e: Error) => setStatus(e.message));
-  }, [page]);
+      setTotal(data.total);
+      const filtered = Object.values(filter).some(Boolean);
+      setStatus(data.total ? "" : filtered ? "Không có mục nào khớp bộ lọc." : "Chưa có lần nhận dạng nào. Vào tab Quét chữ để bắt đầu.");
+      setLoading(false);
+    }, (e: Error) => { if (!stale) { setStatus(e.message); setFailed(true); setLoading(false); } });
+    return () => { stale = true; };
+  }, [filter, page, attempt]);
 
-  const show = (item: Item) => request<Job>(`/jobs/${item.id}`)
-    .then(job => setOpen(output(job, item.file_name)), (e: Error) => setStatus(e.message));
+  const apply = (change: Partial<Filter>) => setQuery({ filter: { ...filter, q: search.trim(), ...change }, page: 1 });
+  const clear = () => { setSearch(""); setQuery({ filter: NO_FILTER, page: 1 }); };
+  const extra = [filter.type, filter.status, filter.range].filter(Boolean).length;
 
-  return <ScrollView contentContainerStyle={s.body}>
-    {!!status && <Text style={s.text}>{status}</Text>}
+  const show = (item: Item) => {
+    setStatus("Đang mở…"); setFailed(false);
+    request<Job>(`/jobs/${item.id}`)
+      .then(job => { setStatus(""); setOpen(output(job, item.file_name)); }, (e: Error) => setStatus(e.message));
+  };
+
+  return <ScrollView contentContainerStyle={s.body} keyboardShouldPersistTaps="handled">
+    {!open && <>
+      <TextInput style={s.search} value={search} onChangeText={setSearch} maxLength={100} returnKeyType="search" onSubmitEditing={() => apply({})}
+        accessibilityLabel="Tìm trong lịch sử" placeholder="Tên tệp, nội dung" placeholderTextColor={c.hint} />
+      <View style={s.chips}>
+        <Chip title="Tìm" on onPress={() => apply({})} />
+        <Chip title={showFilters ? "Ẩn bộ lọc" : extra ? `Bộ lọc (${extra})` : "Bộ lọc"} onPress={() => setShowFilters(!showFilters)} />
+        {(!!filter.q || extra > 0) && <Chip title="Xóa bộ lọc" onPress={clear} />}
+      </View>
+      {showFilters && <View style={s.panel}>
+        <Text style={s.small}>Loại</Text>
+        <Segmented grid options={KIND_FILTER} value={filter.type} onChange={type => apply({ type })} />
+        <Text style={s.small}>Trạng thái</Text>
+        <Segmented grid options={STATUS_FILTER} value={filter.status} onChange={status => apply({ status })} />
+        <Text style={s.small}>Thời gian</Text>
+        <Segmented options={RANGES} value={filter.range} onChange={range => apply({ range })} />
+      </View>}
+    </>}
+    {!open && <Notice loading={loading} text={status} onRetry={failed ? () => setAttempt(attempt + 1) : undefined} />}
     {open ? <><Chip title="Quay lại danh sách" onPress={() => setOpen(undefined)} /><Card key={open.key} item={open} /></> : <>
       {items.map(item => <Pressable key={item.id} accessibilityRole="button" style={s.card} onPress={() => show(item)}>
         <Text style={s.text} numberOfLines={2}>{item.preview || item.file_name}</Text>
         <Text style={s.small}>{new Date(item.created_at).toLocaleString("vi-VN")}</Text>
       </Pressable>)}
-      {items.length < total && <Chip title="Xem thêm" onPress={() => setPage(page + 1)} />}
+      {!loading && !failed && items.length < total && <Chip title="Xem thêm" onPress={() => setQuery({ filter, page: page + 1 })} />}
     </>}
   </ScrollView>;
 }
@@ -266,5 +321,6 @@ const s = StyleSheet.create({
   text: { fontSize: 16, lineHeight: 24, color: c.ink },
   small: { fontSize: 13, color: c.muted },
   warn: { fontSize: 14, color: c.warnText },
+  search: { backgroundColor: c.surface, borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 14, fontSize: 16, color: c.ink },
   input: { borderWidth: 1, borderColor: c.field, borderRadius: 10, padding: 10, minHeight: 240, textAlignVertical: "top" },
 });

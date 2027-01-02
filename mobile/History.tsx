@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Segmented } from "./ui";
+import { Segmented, State as Notice } from "./ui";
 import { c } from "./theme";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { request } from "./api";
@@ -21,28 +21,33 @@ function Sessions({ state }: { state: State }) {
   const [rows, setRows] = useState<Session[]>([]);
   const [page, setPage] = useState(1);
   const [more, setMore] = useState(false);
-  const [status, setStatus] = useState("Đang tải…");
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let stale = false;
+    setLoading(true); setStatus(""); setFailed(false);
     request<Session[]>(`/parking/sessions?state=${state}&page=${page}`).then(data => {
       if (stale) return;
       setRows(list => page === 1 ? data : [...list, ...data]);
       setMore(data.length === 20);
       setStatus(page === 1 && !data.length ? "Chưa có lượt nào." : "");
-    }, (e: Error) => { if (!stale) setStatus(e.message); });
+      setLoading(false);
+    }, (e: Error) => { if (!stale) { setStatus(e.message); setFailed(true); setLoading(false); } });
     return () => { stale = true; };
-  }, [state, page]);
+  }, [state, page, attempt]);
 
   return <ScrollView contentContainerStyle={s.body}>
-    {!!status && <Text style={s.text}>{status}</Text>}
     {rows.map(row => <View key={row.id} style={s.card}>
       <Text style={s.plate}>{row.plate}</Text>
       {row.time_in && <Text style={s.text}>Vào: {when(row.time_in)}</Text>}
       {row.time_out && <Text style={s.text}>Ra: {when(row.time_out)}</Text>}
       {row.fee !== null && <Text style={s.text}>Phí: {row.fee.toLocaleString("vi-VN")} đ</Text>}
     </View>)}
-    {more && <Chip title="Xem thêm" on={false} onPress={() => { setMore(false); setPage(page + 1); }} />}
+    <Notice loading={loading} text={status} onRetry={failed ? () => setAttempt(attempt + 1) : undefined} />
+    {more && !loading && !failed && <Chip title="Xem thêm" on={false} onPress={() => { setMore(false); setPage(page + 1); }} />}
   </ScrollView>;
 }
 
