@@ -25,3 +25,9 @@ def test_tu_nhan_loai_giay_to():
     assert guess_type("GIẤY CHỨNG NHẬN ĐĂNG KÝ XE\nSố máy: 1\nSố khung: 2") == "vehicle_registration"
     assert guess_type("CĂN CƯỚC CÔNG DÂN\nSố: 012345678901") == "cccd"
     assert guess_type("Biên bản họp về vật tư, tổng cộng ba người") is None
+
+
+def test_don_vi_ban_co_hoac_khong_co_chu_hang():
+    for label in ("Đơn vị bán", "Đơn vị bán hàng"):
+        fields = extract_document(f"{label}: Cửa hàng Thử Nghiệm", "invoice")["fields"]
+        assert fields["seller"] == "Cửa hàng Thử Nghiệm"

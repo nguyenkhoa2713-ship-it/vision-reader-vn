@@ -80,7 +80,7 @@ def extract_document(text: str, doc_type: DocType) -> dict:
                 r"(?:MA SO THUE|MST|TAX CODE)\s*[:#-]?\s*([0-9]{10,13}(?:-[0-9]{3})?)"
             ], raw, plain),
             "seller": _find([
-                r"(?:DON VI BAN HANG|TEN DON VI|NGUOI BAN|SELLER)\s*[:#-]?\s*([^\n]{2,100})"
+                r"(?:DON VI BAN(?: HANG)?|TEN DON VI|NGUOI BAN|SELLER)\s*[:#-]?\s*([^\n]{2,100})"
             ], raw, plain),
             "total_amount": _find([
                 r"(?:TONG CONG(?: TIEN THANH TOAN)?|TONG TIEN THANH TOAN|TONG THANH TOAN|THANH TIEN|GRAND TOTAL)\s*[:#-]?\s*(\d+(?:[.,]\d+| \d{3}(?!\d))*(?![\d.,]*\s*%)(?:\s*(?:VND|DONG)\b)?)",
