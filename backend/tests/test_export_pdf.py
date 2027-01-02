@@ -27,3 +27,13 @@ def test_angle_brackets_are_kept():
     text = text_of("List<int> a; x <b> y")
     assert "List<int>" in text
     assert "<b>" in text
+
+
+def test_line_breaks_and_indent_are_kept():
+    document = pypdfium2.PdfDocument(export.to_pdf([{"page": 1, "result_id": 1, "content": "{\n    zzz\n}"}], 1))
+    page = document[0].get_textpage()
+    text = page.get_text_range()
+    left = lambda ch: page.get_charbox(text.index(ch))[0]
+    assert "{\r\nzzz\r\n}" in text
+    assert left("z") > left("{") + 4  # dòng thụt vào nằm lệch sang phải
+    document.close()

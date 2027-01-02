@@ -124,11 +124,16 @@ def to_pdf(rows: list[dict], job_id: int) -> bytes:
     story = [Paragraph(f"Báo cáo kết quả nhận dạng - Công việc #{job_id}", title), Spacer(1, 4*mm)]
     headers = ["Trang", "Mã KQ", "Nội dung", "Nội dung đã sửa", "Tin cậy", "BBox", "Giây", "Trạng thái"]
     data = [[Paragraph(value, header) for value in headers]]
+
+    def markup(value) -> str:
+        # escape: Paragraph hiểu <...> là thẻ; nó cũng gộp xuống dòng và khoảng trắng đầu dòng
+        lines = escape(str(value if value is not None else "")).split("\n")
+        return "<br/>".join("&nbsp;" * (len(line) - len(line.lstrip(" "))) + line.lstrip(" ") for line in lines)
+
     for row in rows:
         values = [row.get("page"), row.get("result_id"), row.get("content"), row.get("corrected_content"),
                   row.get("confidence"), row.get("bbox"), row.get("time_seconds"), row.get("review_status")]
-        # escape: Paragraph hiểu <...> là thẻ định dạng, sẽ nuốt mất chữ
-        data.append([Paragraph(escape(str(value if value is not None else "")), normal) for value in values])
+        data.append([Paragraph(markup(value), normal) for value in values])
     widths = [12*mm, 14*mm, 65*mm, 65*mm, 18*mm, 35*mm, 15*mm, 22*mm]
     table = Table(data, colWidths=widths, repeatRows=1, splitInRow=1)  # ô cao hơn trang thì cắt sang trang sau
     table.setStyle(TableStyle([
